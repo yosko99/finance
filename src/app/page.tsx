@@ -11,13 +11,13 @@ import { markBillPaidAction } from "@/app/actions";
 import { LineChart } from "@/components/charts";
 import { CashFlowSankey, Donut, NetWorthChart } from "@/components/client/dashboard-charts";
 import { ActionButton } from "@/components/client/forms";
+import { HideMoneyToggle } from "@/components/client/hide-money";
 import { Change, EmptyState, Money, Page, Panel, Stat } from "@/components/kit";
 import { ReminderBadge } from "@/components/reminders";
 import { TransactionList } from "@/components/transactions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatMonth } from "@/lib/dates";
-import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { CASH_FLOW_DAYS, cashFlow, overview } from "@/server/dashboard";
 
@@ -32,9 +32,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <section className="card-hero rounded-lg border border-border bg-card" aria-labelledby="nw-title">
         <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="min-w-0">
-            <h2 id="nw-title" className="eyebrow">
-              Net worth
-            </h2>
+            <div className="flex items-center gap-1">
+              <h2 id="nw-title" className="eyebrow">
+                Net worth
+              </h2>
+              <HideMoneyToggle className="-my-1" />
+            </div>
             <p className="stat-number mt-1 text-4xl tracking-[-0.03em] sm:text-5xl">
               <Money cents={d.net_worth_cents} />
             </p>
@@ -98,7 +101,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </Panel>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Income this month" value={<Money cents={d.month.income_cents} />} hint={`Planned ${formatCents(d.plan.income_cents)} a month`} />
+        <Stat label="Income this month" value={<Money cents={d.month.income_cents} />} hint={<>Planned <Money cents={d.plan.income_cents} /> a month</>} />
         <Stat label="Spent this month" value={<Money cents={d.month.spent_cents} />} hint="Investments and transfers not counted" />
         <Stat label="Saved this month" value={<Money cents={saved} tone="auto" />} hint={d.month.income_cents > 0 ? `${Math.round((saved / d.month.income_cents) * 100)}% of income` : undefined} />
         <Stat label="Left after fixed costs" value={<Money cents={d.plan.left_cents} tone="auto" />} hint="Monthly income − bills − subscriptions" />

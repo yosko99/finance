@@ -11,7 +11,9 @@ import { useState } from "react";
 import { Dot, Money } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader } from "@/components/ui/dialog";
+import { useHideMoney } from "@/components/client/hide-money";
 import { daysInMonth, formatDate, parseIso } from "@/lib/dates";
+import { MASK } from "@/lib/hide-money";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +26,7 @@ export type BarDatum = {
 
 export function Bars({ data, label }: { data: BarDatum[]; label: string }) {
   const [active, setActive] = useState<number | null>(null);
+  const hidden = useHideMoney();
   const max = Math.max(1, ...data.flatMap((d) => d.values.map((v) => v.cents)));
   return (
     <div role="group" aria-label={label} className="flex h-40 items-end gap-1 sm:gap-1.5" onMouseLeave={() => setActive(null)}>
@@ -33,7 +36,7 @@ export function Bars({ data, label }: { data: BarDatum[]; label: string }) {
           <div
             key={d.label + i}
             tabIndex={0}
-            aria-label={`${d.title ?? d.label}: ${d.values.map((v) => `${v.name} ${formatCents(v.cents)}`).join(", ")}`}
+            aria-label={`${d.title ?? d.label}: ${d.values.map((v) => `${v.name} ${hidden ? MASK : formatCents(v.cents)}`).join(", ")}`}
             onMouseEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
@@ -49,7 +52,7 @@ export function Bars({ data, label }: { data: BarDatum[]; label: string }) {
                     <span className="stat-number ml-auto pl-3">{formatCents(v.cents)}</span>
                   </p>
                 ))}
-                {d.note ? <p className="mt-1 border-t border-border pt-1 text-muted-foreground">{d.note}</p> : null}
+                {d.note && !hidden ? <p className="mt-1 border-t border-border pt-1 text-muted-foreground">{d.note}</p> : null}
               </div>
             ) : null}
             <div className="flex h-full w-full items-end justify-center gap-0.5">
@@ -78,6 +81,7 @@ export type DayItem = {
 
 export function SpendingCalendar({ month, daily, items }: { month: string; daily: { date: string; spent_cents: number; n: number }[]; items: DayItem[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const hidden = useHideMoney();
   const [y, m] = month.split("-").map(Number);
   const days = daysInMonth(y, m - 1);
   const firstWeekday = (parseIso(`${month}-01`).getDay() + 6) % 7;
@@ -125,7 +129,7 @@ export function SpendingCalendar({ month, daily, items }: { month: string; daily
               onClick={() => setOpen(date)}
               className="flex aspect-square min-h-8 cursor-pointer flex-col justify-between rounded-sm p-1 text-left text-[11px] outline-none transition-shadow hover:ring-2 hover:ring-foreground/30 focus-visible:ring-2 focus-visible:ring-ring sm:p-1.5"
               style={style}
-              aria-label={`${formatDate(date)}: ${formatCents(d.spent_cents)} in ${d.n} payment${d.n === 1 ? "" : "s"}`}
+              aria-label={`${formatDate(date)}: ${hidden ? MASK : formatCents(d.spent_cents)} in ${d.n} payment${d.n === 1 ? "" : "s"}`}
             >
               {content}
             </button>
@@ -144,7 +148,7 @@ export function SpendingCalendar({ month, daily, items }: { month: string; daily
         <DialogContent>
           <DialogHeader
             title={open ? formatDate(open, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""}
-            description={`${formatCents(dayTotal)} spent in ${dayItems.length} payment${dayItems.length === 1 ? "" : "s"}`}
+            description={`${hidden ? MASK : formatCents(dayTotal)} spent in ${dayItems.length} payment${dayItems.length === 1 ? "" : "s"}`}
           />
           <ul className="divide-y divide-border">
             {dayItems.map((t) => (

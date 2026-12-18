@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation";
 /**
  * Internal dependencies
  */
+import { HideMoneyToggle } from "@/components/client/hide-money";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -49,9 +50,12 @@ export function Nav() {
             </Link>
           ))}
         </nav>
+        <div className="mt-auto border-t border-border pt-3">
+          <HideMoneyToggle variant="row" />
+        </div>
       </aside>
-      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur lg:hidden">
-        <nav className="flex gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
+      <header className="sticky top-0 z-30 flex items-center border-b border-border bg-card/95 backdrop-blur lg:hidden">
+        <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
           {links.map((l) => (
             <Link
               key={l.href}
@@ -63,6 +67,7 @@ export function Nav() {
             </Link>
           ))}
         </nav>
+        <HideMoneyToggle className="mr-2" />
       </header>
     </>
   );

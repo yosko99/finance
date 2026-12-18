@@ -176,3 +176,8 @@
     color: var(--ink-3);
   }
 }
+
+[data-hide-money] :is(.stat-number, .money):not(input) {
+  filter: blur(6px);
+  user-select: none;
+}

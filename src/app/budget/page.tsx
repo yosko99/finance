@@ -84,12 +84,12 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Income" value={<Money cents={tot.income_cents} />} />
-        <Stat label="Spent" value={<Money cents={tot.spent_cents} />} hint={tot.budget_cents ? `of ${formatCents(tot.budget_cents)} budget` : "No budgets set"} />
+        <Stat label="Spent" value={<Money cents={tot.spent_cents} />} hint={tot.budget_cents ? <>of <Money cents={tot.budget_cents} /> budget</> : "No budgets set"} />
         <Stat label="Saved" value={<Money cents={saved} tone="auto" />} hint={tot.income_cents > 0 ? `${Math.round((saved / tot.income_cents) * 100)}% of income` : undefined} />
         <Stat
           label={isCurrent ? "Budget left" : "Budget result"}
           value={tot.budget_cents ? <Money cents={tot.budget_cents - tot.spent_cents} tone="auto" /> : "—"}
-          hint={tot.uncategorized_cents ? `${formatCents(tot.uncategorized_cents)} has no category` : undefined}
+          hint={tot.uncategorized_cents ? <><Money cents={tot.uncategorized_cents} /> has no category</> : undefined}
         />
       </div>
 
@@ -165,7 +165,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                   <>
                     <ProgressBar value={c.spent_cents} max={c.budget_cents} label={`${c.name} budget used`} />
                     <p className={c.spent_cents > c.budget_cents ? "mt-1 text-xs text-destructive" : "mt-1 text-xs text-muted-foreground"}>
-                      {c.spent_cents > c.budget_cents ? `${formatCents(c.spent_cents - c.budget_cents)} over budget` : `${formatCents(c.budget_cents - c.spent_cents)} left`}
+                      {c.spent_cents > c.budget_cents ? <><Money cents={c.spent_cents - c.budget_cents} /> over budget</> : <><Money cents={c.budget_cents - c.spent_cents} /> left</>}
                     </p>
                   </>
                 ) : (

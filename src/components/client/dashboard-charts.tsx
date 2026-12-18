@@ -8,7 +8,9 @@ import { useEffect, useId, useRef, useState } from "react";
 /**
  * Internal dependencies
  */
+import { useHideMoney } from "@/components/client/hide-money";
 import { formatDate } from "@/lib/dates";
+import { MASK } from "@/lib/hide-money";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { BreakdownSlice, CashFlow, FlowNode, NetWorthPoint } from "@/server/dashboard";
@@ -56,6 +58,7 @@ function axisMoney(cents: number): string {
 export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[]; height?: number }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
+  const hidden = useHideMoney();
   const gradient = `nw-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
 
   if (points.length < 2) {
@@ -85,7 +88,7 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
           width={width}
           height={height}
           role="img"
-          aria-label={`Net worth from ${formatDate(points[0].date)} to ${formatDate(points[points.length - 1].date)}: ${formatCents(points[0].cents)} to ${formatCents(points[points.length - 1].cents)}`}
+          aria-label={hidden ? "Net worth over time" : `Net worth from ${formatDate(points[0].date)} to ${formatDate(points[points.length - 1].date)}: ${formatCents(points[0].cents)} to ${formatCents(points[points.length - 1].cents)}`}
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const i = Math.round(((e.clientX - rect.left - left) / (plotW || 1)) * (points.length - 1));
@@ -103,7 +106,7 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
             <g key={t}>
               <line x1={left} x2={left + plotW} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeDasharray="3 3" />
               <text x={left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[11px]">
-                {axisMoney(t)}
+                {hidden ? "" : axisMoney(t)}
               </text>
             </g>
           ))}
@@ -176,14 +179,14 @@ function band(x0: number, y0: number, x1: number, y1: number, h: number): string
   return `M${x0},${y0} C${xm},${y0} ${xm},${y1} ${x1},${y1} L${x1},${y1 + h} C${xm},${y1 + h} ${xm},${y0 + h} ${x0},${y0 + h} Z`;
 }
 
-function Label({ x, y, label, cents, anchor = "start", bold }: { x: number; y: number; label: string; cents: number; anchor?: "start" | "end"; bold?: boolean }) {
+function Label({ x, y, label, cents, anchor = "start", bold, hidden }: { x: number; y: number; label: string; cents: number; anchor?: "start" | "end"; bold?: boolean; hidden: boolean }) {
   return (
     <text x={x} y={y} textAnchor={anchor} className="fill-foreground text-[12px]">
       <tspan x={x} dy="-0.2em" fontWeight={bold ? 600 : 500}>
         {label}
       </tspan>
       <tspan x={x} dy="1.25em" className="stat-number fill-muted-foreground text-[11px]">
-        {formatCents(cents)}
+        {hidden ? MASK : formatCents(cents)}
       </tspan>
     </text>
   );
@@ -191,6 +194,8 @@ function Label({ x, y, label, cents, anchor = "start", bold }: { x: number; y: n
 
 export function CashFlowSankey({ data }: { data: CashFlow }) {
   const [box, width] = useWidth<HTMLDivElement>();
+  const hidden = useHideMoney();
+  const money = (cents: number) => (hidden ? MASK : formatCents(cents));
   const left = data.income.map((n) => ({ ...n, fill: "var(--success)" }));
   const right = data.expenses.map((n) => ({ ...n, fill: `var(--${n.color})` }));
   if (data.net_cents > 0) {
@@ -201,7 +206,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
   }
   const total = Math.max(data.income_cents, data.expenses_cents);
   const wide = width >= MIN_WIDTH;
-  const label = `Money in ${formatCents(data.income_cents)}, money out ${formatCents(data.expenses_cents)}`;
+  const label = `Money in ${money(data.income_cents)}, money out ${money(data.expenses_cents)}`;
 
   let chart = null;
   if (width > 0 && total > 0 && wide) {
@@ -226,7 +231,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
           inY += h;
           return (
             <path key={`l-${n.key}`} d={d} fill={n.fill} opacity={0.16}>
-              <title>{`${n.label}: ${formatCents(n.cents)}`}</title>
+              <title>{`${n.label}: ${money(n.cents)}`}</title>
             </path>
           );
         })}
@@ -236,7 +241,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
           outY += h;
           return (
             <path key={`r-${n.key}`} d={d} fill={n.fill} opacity={0.16}>
-              <title>{`${n.label}: ${formatCents(n.cents)}`}</title>
+              <title>{`${n.label}: ${money(n.cents)}`}</title>
             </path>
           );
         })}
@@ -248,11 +253,11 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
         ))}
         <rect x={xM} y={midY} width={NODE_W} height={midH} rx={2} fill="var(--success)" />
         {L.map((n, i) => (
-          <Label key={`lt-${n.key}`} x={NODE_W + 8} y={lYs[i]} label={n.label} cents={n.cents} />
+          <Label key={`lt-${n.key}`} x={NODE_W + 8} y={lYs[i]} label={n.label} cents={n.cents} hidden={hidden} />
         ))}
-        <Label x={xM + NODE_W + 8} y={height / 2} label="Cash flow" cents={total} bold />
+        <Label x={xM + NODE_W + 8} y={height / 2} label="Cash flow" cents={total} bold hidden={hidden} />
         {R.map((n, i) => (
-          <Label key={`rt-${n.key}`} x={xR - 8} y={rYs[i]} label={n.label} cents={n.cents} anchor="end" />
+          <Label key={`rt-${n.key}`} x={xR - 8} y={rYs[i]} label={n.label} cents={n.cents} anchor="end" hidden={hidden} />
         ))}
       </svg>
     );
@@ -276,7 +281,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
           outY += h;
           return (
             <path key={`m-${n.key}`} d={d} fill={n.fill} opacity={0.18}>
-              <title>{`${n.label}: ${formatCents(n.cents)}`}</title>
+              <title>{`${n.label}: ${money(n.cents)}`}</title>
             </path>
           );
         })}
@@ -290,7 +295,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
           <rect key={n.key} x={xR} y={n.y} width={NODE_W} height={n.h} rx={2} fill={n.fill} />
         ))}
         {R.map((n, i) => (
-          <Label key={`mt-${n.key}`} x={xR + NODE_W + 6} y={rYs[i]} label={n.label.length > maxChars ? `${n.label.slice(0, maxChars - 1)}…` : n.label} cents={n.cents} />
+          <Label key={`mt-${n.key}`} x={xR + NODE_W + 6} y={rYs[i]} label={n.label.length > maxChars ? `${n.label.slice(0, maxChars - 1)}…` : n.label} cents={n.cents} hidden={hidden} />
         ))}
       </svg>
     );
