@@ -44,8 +44,9 @@ const dashboard: Record<string, string> = {
   "Monthly income − bills − subscriptions": "Месечни приходи − сметки за плащане − абонаменти",
 
   "Coming up": "Предстоящи",
-  "Next 14 days, reminders and anything overdue": "Следващите 14 дни, напомняния и всичко просрочено",
   "Reminder": "Напомняне",
+  "Today": "Днес",
+  "Later": "По-късно",
   "{name} marked as paid": "„{name}“ е отбелязана като платена",
   "added automatically": "добавя се автоматично",
   "Nothing due soon": "Нищо не предстои скоро",
