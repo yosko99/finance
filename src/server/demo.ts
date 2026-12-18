@@ -6,6 +6,7 @@ import { addDays, addMonths, currentMonth, monthRange, shiftMonth, today } from 
 import { createAccount } from "./accounts";
 import { categoryIdByKey } from "./categories";
 import { addCost, saveProperty, saveVehicle } from "./costs";
+import { setNetWorthTarget } from "./dashboard";
 import { addPurchase, applyPrice, createAsset } from "./portfolio";
 import { billOccurrences, createRecurring, markBillPaid, postDueRecurring } from "./recurring";
 import { saveReminder } from "./reminders";
@@ -58,6 +59,7 @@ function seed() {
   const firstMonth = shiftMonth(currentMonth(), -MONTHS);
 
   setSetting("demo", "1");
+  setNetWorthTarget(2000000);
 
   const everyday = createAccount({ name: "Everyday account", type: "bank", openingBalanceCents: 240000 });
   const savings = createAccount({ name: "Savings", type: "savings", openingBalanceCents: 800000 });

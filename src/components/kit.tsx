@@ -105,12 +105,13 @@ export function EmptyState({ icon: Icon, title, text, action }: { icon?: Element
   );
 }
 
-export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
-  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
+export function ProgressBar({ value, max, label, goal, className }: { value: number; max: number; label: string; goal?: boolean; className?: string }) {
+  const pct = max > 0 ? Math.max(0, Math.min((value / max) * 100, 100)) : 0;
   const over = max > 0 && value > max;
+  const fill = goal ? (pct >= 100 ? "bg-success" : "bg-chart-1") : over ? "bg-destructive" : pct >= 85 ? "bg-warning" : "bg-primary";
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-      <div className={cn("h-full rounded-full", over ? "bg-destructive" : pct >= 85 ? "bg-warning" : "bg-primary")} style={{ width: `${pct}%` }} />
+    <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+      <div className={cn("h-full rounded-full", fill)} style={{ width: `${pct}%` }} />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { parseAmountToCents, parseDecimal } from "@/lib/money";
 import { type AccountType, correctBalance, createAccount, deleteAccount, updateAccount } from "@/server/accounts";
 import { archiveCategory, createCategory, updateCategory } from "@/server/categories";
 import { addCost, archiveOwner, type CostInput, deleteCost, type Owner, saveProperty, saveVehicle, updateCost } from "@/server/costs";
+import { setNetWorthTarget } from "@/server/dashboard";
 import { errorMessage, UserError } from "@/server/errors";
 import { addPurchase, type AssetInput, type AssetType, createAsset, deleteAsset, deletePurchase, type PriceSource, type PurchaseInput, updateAsset, updatePurchase } from "@/server/portfolio";
 import { type CoinResult, searchCoins, updateCryptoPrices, updateMarketstackPrices } from "@/server/prices";
@@ -374,6 +375,14 @@ export async function searchCoinsAction(query: string): Promise<CoinResult[] | {
   } catch (e) {
     return { error: errorMessage(e) };
   }
+}
+
+export async function setNetWorthTargetAction(fd: FormData) {
+  return run(() => {
+    const target = optCents(fd, "target");
+    setNetWorthTarget(target);
+    return target === null ? t("Target removed") : t("Target saved");
+  });
 }
 
 export async function setDemoModeAction(on: boolean) {

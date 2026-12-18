@@ -1,17 +1,20 @@
 /**
  * External dependencies
  */
-import { ArrowRight, BarChart3, PieChart, Wallet } from "lucide-react";
+import { ArrowRight, BarChart3, Flag, PieChart, Target, Wallet } from "lucide-react";
 import Link from "next/link";
 
 /**
  * Internal dependencies
  */
+import { setNetWorthTargetAction } from "@/app/actions";
 import { LineChart } from "@/components/charts";
 import { CashFlowSankey, Donut, NetWorthChart } from "@/components/client/dashboard-charts";
+import { FormDialog } from "@/components/client/forms";
 import { HideMoneyToggle } from "@/components/client/hide-money";
 import { ComingUp } from "@/components/coming-up";
-import { Change, EmptyState, Money, Page, Panel, Stat } from "@/components/kit";
+import { AmountInput } from "@/components/fields";
+import { Change, EmptyState, Field, Money, Page, Panel, ProgressBar, Stat } from "@/components/kit";
 import { TransactionList } from "@/components/transactions";
 import { Button } from "@/components/ui/button";
 import { t, tp } from "@/i18n";
@@ -25,30 +28,92 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const d = overview();
   const flow = cashFlow(days);
   const saved = d.month.income_cents - d.month.spent_cents;
+  const target = d.target;
   return (
     <Page title={t("Dashboard")} subtitle={formatMonth(d.month.month)}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_20rem]">
-        <section className="card-hero rounded-lg border border-border bg-card p-4 sm:p-6" aria-labelledby="nw-title">
-          <div className="flex items-center gap-1">
-            <h2 id="nw-title" className="eyebrow">
-              {t("Net worth")}
-            </h2>
-            <HideMoneyToggle className="-my-1" />
-          </div>
-          <p className="stat-number mt-1 text-4xl tracking-[-0.03em] sm:text-5xl">
-            <Money cents={d.net_worth_cents} />
-          </p>
-          <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
-            {d.change_30d_cents !== null ? (
-              <>
-                <Change cents={d.change_30d_cents} pct={d.change_30d_pct} /> <span className="text-muted-foreground">{t("in 30 days")}</span>
-              </>
+        <section className="@container card-hero rounded-lg border border-border bg-card p-4 sm:p-6" aria-labelledby="nw-title">
+          <div className="flex flex-col gap-4 @xl:flex-row @xl:items-start @xl:justify-between">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <h2 id="nw-title" className="eyebrow">
+                  {t("Net worth")}
+                </h2>
+                <HideMoneyToggle className="-my-1" />
+              </div>
+              <p className="stat-number mt-1 text-4xl tracking-[-0.03em] sm:text-5xl">
+                <Money cents={d.net_worth_cents} />
+              </p>
+              <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+                {d.change_30d_cents !== null ? (
+                  <>
+                    <Change cents={d.change_30d_cents} pct={d.change_30d_pct} /> <span className="text-muted-foreground">{t("in 30 days")}</span>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">{t("The 30-day change shows once there is a month of history.")}</span>
+                )}
+              </p>
+            </div>
+            {target ? (
+              <div className="relative -m-1.5 rounded-md p-1.5 text-xs hover:bg-secondary @xl:w-64 @xl:shrink-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
+                    <Flag className="h-3 w-3 shrink-0" aria-hidden /> {t("Target")} <Money cents={target.target_cents} className="font-semibold text-foreground" />
+                  </span>
+                  <span className="stat-number">{Math.min(100, Math.floor(target.pct))}%</span>
+                </div>
+                <div className="mt-1.5">
+                  <ProgressBar goal value={d.net_worth_cents} max={target.target_cents} label={t("Progress to net worth target")} className="h-1.5" />
+                </div>
+                <p className="mt-1.5 text-muted-foreground">
+                  {target.reached ? (
+                    <span className="font-medium text-success">{t("Target reached")}</span>
+                  ) : (
+                    <>
+                      <span className="whitespace-nowrap">
+                        <Money cents={target.left_cents} /> {t("to go")}
+                      </span>{" "}
+                      ·{" "}
+                      <span className="whitespace-nowrap">
+                        {target.eta
+                          ? t("on pace for {date}", { date: formatDate(target.eta, { month: "short", year: "numeric" }) })
+                          : target.pace_per_month_cents === null
+                            ? t("ETA after 2 months of history")
+                            : t("no growth in 6 months")}
+                      </span>
+                    </>
+                  )}
+                </p>
+                <FormDialog
+                  title={t("Net worth target")}
+                  description={t("The net worth you are working towards. Leave it empty to remove the target.")}
+                  action={setNetWorthTargetAction}
+                  trigger={<button type="button" className="absolute inset-0 rounded-md" aria-label={t("Edit target")} />}
+                >
+                  <Field label={t("Target amount")}>
+                    <AmountInput name="target" required={false} defaultCents={target.target_cents} />
+                  </Field>
+                </FormDialog>
+              </div>
             ) : (
-              <span className="text-muted-foreground">{t("The 30-day change shows once there is a month of history.")}</span>
+              <FormDialog
+                title={t("Net worth target")}
+                description={t("The net worth you are working towards. Leave it empty to remove the target.")}
+                action={setNetWorthTargetAction}
+                trigger={
+                  <Button variant="ghost" size="sm" className="-my-1.5 self-start">
+                    <Target /> {t("Set target")}
+                  </Button>
+                }
+              >
+                <Field label={t("Target amount")}>
+                  <AmountInput name="target" required={false} />
+                </Field>
+              </FormDialog>
             )}
-          </p>
+          </div>
           <div className="mt-4">
-            <NetWorthChart points={d.net_worth_history} />
+            <NetWorthChart points={d.net_worth_history} target={target} />
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <Link href="/accounts" className="rounded-md bg-secondary p-3 hover:bg-accent">

@@ -10,11 +10,11 @@ import { useEffect, useId, useRef, useState } from "react";
  */
 import { useHideMoney } from "@/components/client/hide-money";
 import { intlLocale, t } from "@/i18n";
-import { formatDate } from "@/lib/dates";
+import { addDays, daysBetween, formatDate } from "@/lib/dates";
 import { MASK } from "@/lib/hide-money";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import type { BreakdownSlice, CashFlow, FlowNode, NetWorthPoint } from "@/server/dashboard";
+import type { BreakdownSlice, CashFlow, FlowNode, NetWorthPoint, TargetProgress } from "@/server/dashboard";
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -56,7 +56,7 @@ function axisMoney(cents: number): string {
   return String(Math.round(eur));
 }
 
-export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[]; height?: number }) {
+export function NetWorthChart({ points, target, height = 220 }: { points: NetWorthPoint[]; target?: TargetProgress | null; height?: number }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const hidden = useHideMoney();
@@ -66,20 +66,36 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
     return <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{t("The chart starts once you have a transaction or a purchase.")}</p>;
   }
 
+  const last = points.length - 1;
   const values = points.map((p) => p.cents);
-  const ticks = niceTicks(Math.min(...values), Math.max(...values));
+  const etaDays = target?.eta ? daysBetween(points[last].date, target.eta) : null;
+  const project = etaDays !== null && etaDays > 0;
+  const horizon = Math.round(Math.min(730, Math.max(365, last * 2.5)));
+  const reachesInView = project && (etaDays as number) <= horizon;
+  const futureDays = project ? Math.min(etaDays as number, horizon) : 0;
+  const projEnd = last + futureDays;
+  const projValue = target && project ? points[last].cents + (target.target_cents - points[last].cents) * (futureDays / (etaDays as number)) : 0;
+  const showTarget = !!target && (project || target.target_cents <= Math.max(...values) * 1.25);
+  const targetValues = target && showTarget ? [target.target_cents] : [];
+  const span = project ? projEnd + (reachesInView ? Math.max(10, Math.round(projEnd * 0.05)) : 0) : last;
+  const ticks = niceTicks(Math.min(...values, ...targetValues), Math.max(...values, ...targetValues));
   const lo = ticks[0];
   const hi = ticks[ticks.length - 1];
   const left = 44;
   const bottom = 22;
   const plotW = Math.max(0, width - left - 8);
   const plotH = height - bottom - 8;
-  const x = (i: number) => left + (i / (points.length - 1)) * plotW;
+  const x = (i: number) => left + (i / (span || 1)) * plotW;
   const y = (v: number) => 8 + (1 - (v - lo) / (hi - lo || 1)) * plotH;
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.cents).toFixed(1)}`).join(" ");
-  const area = `${line} L${x(points.length - 1).toFixed(1)},${8 + plotH} L${left},${8 + plotH} Z`;
-  const labelCount = Math.max(2, Math.min(8, Math.floor(plotW / 80)));
-  const labelIdx = [...new Set(Array.from({ length: labelCount }, (_, i) => Math.round((i / (labelCount - 1)) * (points.length - 1))))];
+  const area = `${line} L${x(last).toFixed(1)},${8 + plotH} L${left},${8 + plotH} Z`;
+  const histW = x(last) - left;
+  const labelCount = Math.max(2, Math.min(8, Math.floor(histW / 80)));
+  const labelIdx = [...new Set(Array.from({ length: labelCount }, (_, i) => Math.round((i / (labelCount - 1)) * last)))].filter((i) => !project || i === last || x(last) - x(i) > 56);
+  const endLabel = project && left + plotW - x(last) > 80 ? formatDate(addDays(points[0].date, span), { month: "short", year: "numeric" }) : null;
+  const pillText = target ? (hidden ? t("Target") : t("Target {amount}", { amount: `€${axisMoney(target.target_cents)}` })) : "";
+  const pillW = pillText.length * 6.4 + 18;
+  const endX = x(projEnd);
   const a = active !== null ? points[active] : null;
 
   return (
@@ -101,8 +117,8 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
           }
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            const i = Math.round(((e.clientX - rect.left - left) / (plotW || 1)) * (points.length - 1));
-            setActive(Math.min(points.length - 1, Math.max(0, i)));
+            const i = Math.round(((e.clientX - rect.left - left) / (plotW || 1)) * span);
+            setActive(Math.min(last, Math.max(0, i)));
           }}
           onPointerLeave={() => setActive(null)}
         >
@@ -112,6 +128,7 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
               <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
             </linearGradient>
           </defs>
+          {project ? <rect x={x(last)} y={8} width={Math.max(0, left + plotW - x(last))} height={plotH} fill="var(--muted)" opacity={0.6} /> : null}
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={left} x2={left + plotW} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeDasharray="3 3" />
@@ -121,12 +138,37 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
             </g>
           ))}
           {labelIdx.map((i, n) => (
-            <text key={i} x={x(i)} y={height - 4} textAnchor={n === 0 ? "start" : n === labelIdx.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-[11px]">
-              {formatDate(points[i].date, { day: "numeric", month: "short" })}
+            <text key={i} x={x(i)} y={height - 4} textAnchor={n === 0 ? "start" : n === labelIdx.length - 1 && !project ? "end" : "middle"} className="fill-muted-foreground text-[11px]">
+              {project && i === last ? t("Today") : formatDate(points[i].date, { day: "numeric", month: "short" })}
             </text>
           ))}
+          {endLabel ? (
+            <text x={left + plotW} y={height - 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
+              {endLabel}
+            </text>
+          ) : null}
           <path d={area} fill={`url(#${gradient})`} />
           <path d={line} fill="none" stroke="var(--chart-1)" strokeWidth={2.5} strokeLinejoin="round" />
+          {target && showTarget ? (
+            <g>
+              <line x1={left} x2={left + plotW} y1={y(target.target_cents)} y2={y(target.target_cents)} stroke="var(--muted-foreground)" strokeOpacity={0.7} strokeDasharray="5 4" />
+              <rect x={left + 6} y={y(target.target_cents) - 10} width={pillW} height={20} rx={10} fill="var(--secondary)" stroke="var(--border)" />
+              <text x={left + 6 + pillW / 2} y={y(target.target_cents)} dy="0.34em" textAnchor="middle" className="fill-foreground text-[11px]">
+                {pillText}
+              </text>
+            </g>
+          ) : null}
+          {target?.eta && project ? (
+            <g>
+              <path d={`M${x(last)},${y(points[last].cents)} L${endX},${y(projValue)}`} stroke="var(--chart-1)" strokeWidth={2} strokeDasharray="1 5" strokeLinecap="round" fill="none" />
+              <circle cx={x(last)} cy={y(points[last].cents)} r={4} fill="var(--chart-1)" stroke="var(--card)" strokeWidth={2} />
+              {reachesInView ? <circle cx={endX} cy={y(projValue)} r={5.5} fill="var(--card)" stroke="var(--chart-1)" strokeWidth={2} /> : null}
+              <text x={reachesInView ? endX : endX - 4} y={y(projValue) + (reachesInView ? 22 : 18)} textAnchor={left + plotW - endX < 32 ? "end" : "middle"} className="fill-foreground text-[11px]">
+                {formatDate(target.eta, { month: "short", year: "numeric" })}
+                {reachesInView ? "" : " →"}
+              </text>
+            </g>
+          ) : null}
           {a && active !== null ? (
             <g>
               <line x1={x(active)} x2={x(active)} y1={8} y2={8 + plotH} stroke="var(--border)" />

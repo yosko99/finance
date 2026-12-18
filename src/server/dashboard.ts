@@ -1,11 +1,12 @@
 /**
  * Internal dependencies
  */
-import { db } from "@/db";
+import { db, getSetting, setSetting } from "@/db";
 import { t } from "@/i18n";
 import { addDays, currentMonth, today } from "@/lib/dates";
 import { type Account, type AccountType, listAccounts } from "./accounts";
 import { monthTotals } from "./budget";
+import { UserError } from "./errors";
 import { ASSET_TYPES, type Holding, holdings, portfolioHistory, portfolioTotals } from "./portfolio";
 import { billOccurrences, listRecurring, planSummary } from "./recurring";
 import { dueReminders } from "./reminders";
@@ -28,6 +29,7 @@ export function overview() {
   return {
     net_worth_cents: cash + portfolio.value_cents,
     net_worth_history: history,
+    target: targetProgress(history, cash + portfolio.value_cents),
     change_30d_cents: change30,
     change_30d_pct: change30 !== null && monthAgo && monthAgo.cents > 0 ? (change30 / monthAgo.cents) * 100 : null,
     breakdown: netWorthBreakdown(accounts, list),
@@ -42,6 +44,76 @@ export function overview() {
     recent: listTransactions({ limit: 8 }),
     history: portfolioHistory(180),
   };
+}
+
+const TARGET_KEY = "net_worth_target_cents";
+
+export function netWorthTarget(): number | null {
+  const n = Number(getSetting(TARGET_KEY));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+export function setNetWorthTarget(cents: number | null) {
+  if (cents === null) {
+    db().prepare("DELETE FROM settings WHERE key = ?").run(TARGET_KEY);
+    return;
+  }
+  if (cents <= 0) {
+    throw new UserError("Enter a target above zero.");
+  }
+  setSetting(TARGET_KEY, String(cents));
+}
+
+export type TargetProgress = {
+  target_cents: number;
+  left_cents: number;
+  pct: number;
+  reached: boolean;
+  pace_per_month_cents: number | null;
+  eta: string | null;
+};
+
+const PACE_DAYS = 180;
+const MIN_PACE_DAYS = 60;
+
+export function targetProgress(history: NetWorthPoint[], currentCents: number): TargetProgress | null {
+  const target = netWorthTarget();
+  if (!target) {
+    return null;
+  }
+  const left = Math.max(0, target - currentCents);
+  const perDay = pacePerDay(history.slice(-PACE_DAYS));
+  let eta: string | null = null;
+  if (left > 0 && perDay !== null && perDay > 0) {
+    const days = Math.ceil(left / perDay);
+    if (days <= 36500) {
+      eta = addDays(today(), days);
+    }
+  }
+  return {
+    target_cents: target,
+    left_cents: left,
+    pct: currentCents > 0 ? (currentCents / target) * 100 : 0,
+    reached: left === 0,
+    pace_per_month_cents: perDay === null ? null : Math.round((perDay * 365.25) / 12),
+    eta,
+  };
+}
+
+function pacePerDay(points: NetWorthPoint[]): number | null {
+  if (points.length < MIN_PACE_DAYS) {
+    return null;
+  }
+  const n = points.length;
+  const meanX = (n - 1) / 2;
+  const meanY = points.reduce((s, p) => s + p.cents, 0) / n;
+  let num = 0;
+  let den = 0;
+  points.forEach((p, i) => {
+    num += (i - meanX) * (p.cents - meanY);
+    den += (i - meanX) ** 2;
+  });
+  return den ? num / den : null;
 }
 
 export type NetWorthPoint = { date: string; cents: number };
