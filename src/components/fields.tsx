@@ -3,11 +3,12 @@
  */
 import { Field } from "@/components/kit";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { t } from "@/i18n";
 import { FREQUENCIES, type Frequency, today } from "@/lib/dates";
 import type { Account } from "@/server/accounts";
 import type { Category } from "@/server/categories";
 
-export function AccountSelect({ accounts, defaultValue, name = "account_id", label = "Account", noneLabel, hint }: {
+export function AccountSelect({ accounts, defaultValue, name = "account_id", label, noneLabel, hint }: {
   accounts: Account[];
   defaultValue?: number | null;
   name?: string;
@@ -16,7 +17,7 @@ export function AccountSelect({ accounts, defaultValue, name = "account_id", lab
   hint?: string;
 }) {
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label ?? t("Account")} hint={hint}>
       <NativeSelect name={name} defaultValue={defaultValue === null && noneLabel ? "" : String(defaultValue ?? accounts[0]?.id ?? "")} required={!noneLabel}>
         {noneLabel ? <option value="">{noneLabel}</option> : null}
         {accounts.map((a) => (
@@ -29,11 +30,11 @@ export function AccountSelect({ accounts, defaultValue, name = "account_id", lab
   );
 }
 
-export function CategorySelect({ categories, defaultValue, label = "Category" }: { categories: Category[]; defaultValue?: number | null; label?: string }) {
+export function CategorySelect({ categories, defaultValue, label }: { categories: Category[]; defaultValue?: number | null; label?: string }) {
   return (
-    <Field label={label}>
+    <Field label={label ?? t("Category")}>
       <NativeSelect name="category_id" defaultValue={defaultValue ? String(defaultValue) : ""}>
-        <option value="">No category</option>
+        <option value="">{t("No category")}</option>
         {categories.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
@@ -67,14 +68,14 @@ export function RecurringFields({ kind, accounts, categories, item }: {
   const auto = kind !== "bill";
   return (
     <>
-      <Field label="Name">
-        <Input name="name" required defaultValue={item?.name} placeholder={kind === "income" ? "Salary" : kind === "bill" ? "Rent" : "Netflix"} />
+      <Field label={t("Name")}>
+        <Input name="name" required defaultValue={item?.name} placeholder={kind === "income" ? t("Salary") : kind === "bill" ? t("Rent") : "Netflix"} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Amount (€)">
+        <Field label={t("Amount (€)")}>
           <AmountInput defaultCents={item?.amount_cents} />
         </Field>
-        <Field label="Repeats">
+        <Field label={t("Repeats")}>
           <NativeSelect name="frequency" defaultValue={item?.frequency ?? "monthly"}>
             {FREQUENCIES.filter((f) => kind === "bill" || f.value !== "once").map((f) => (
               <option key={f.value} value={f.value}>
@@ -86,20 +87,20 @@ export function RecurringFields({ kind, accounts, categories, item }: {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
-          label={kind === "income" ? "First payday" : kind === "bill" ? "First due date" : "Next charge date"}
-          hint={auto ? "Sets the day it repeats on. Dates up to today are added straight away." : "Sets the day it repeats on."}
+          label={kind === "income" ? t("First payday") : kind === "bill" ? t("First due date") : t("Next charge date")}
+          hint={auto ? t("Sets the day it repeats on. Dates up to today are added straight away.") : t("Sets the day it repeats on.")}
         >
           <Input type="date" name="start_date" required defaultValue={item?.start_date ?? today()} />
         </Field>
-        <Field label="Ends (optional)">
+        <Field label={t("Ends (optional)")}>
           <Input type="date" name="end_date" defaultValue={item?.end_date ?? undefined} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <AccountSelect accounts={accounts} defaultValue={item?.account_id} label={kind === "income" ? "Paid into" : "Paid from"} />
+        <AccountSelect accounts={accounts} defaultValue={item?.account_id} label={kind === "income" ? t("Paid into") : t("Paid from")} />
         <CategorySelect categories={categories} defaultValue={item?.category_id} />
       </div>
-      <Field label="Note (optional)">
+      <Field label={t("Note (optional)")}>
         <Textarea name="note" defaultValue={item?.note ?? undefined} rows={2} />
       </Field>
     </>

@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
  * Internal dependencies
  */
 import { useHideMoney } from "@/components/client/hide-money";
+import { intlLocale, t } from "@/i18n";
 import { formatDate } from "@/lib/dates";
 import { MASK } from "@/lib/hide-money";
 import { formatCents } from "@/lib/money";
@@ -50,7 +51,7 @@ function niceTicks(lo: number, hi: number, count = 4): number[] {
 function axisMoney(cents: number): string {
   const eur = cents / 100;
   if (Math.abs(eur) >= 1000) {
-    return `${Number((eur / 1000).toFixed(1))}k`;
+    return `${(eur / 1000).toLocaleString(intlLocale(), { maximumFractionDigits: 1 })}k`;
   }
   return String(Math.round(eur));
 }
@@ -62,7 +63,7 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
   const gradient = `nw-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
 
   if (points.length < 2) {
-    return <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">The chart starts once you have a transaction or a purchase.</p>;
+    return <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{t("The chart starts once you have a transaction or a purchase.")}</p>;
   }
 
   const values = points.map((p) => p.cents);
@@ -88,7 +89,16 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
           width={width}
           height={height}
           role="img"
-          aria-label={hidden ? "Net worth over time" : `Net worth from ${formatDate(points[0].date)} to ${formatDate(points[points.length - 1].date)}: ${formatCents(points[0].cents)} to ${formatCents(points[points.length - 1].cents)}`}
+          aria-label={
+            hidden
+              ? t("Net worth over time")
+              : t("Net worth from {from} to {to}: {start} to {end}", {
+                  from: formatDate(points[0].date),
+                  to: formatDate(points[points.length - 1].date),
+                  start: formatCents(points[0].cents),
+                  end: formatCents(points[points.length - 1].cents),
+                })
+          }
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const i = Math.round(((e.clientX - rect.left - left) / (plotW || 1)) * (points.length - 1));
@@ -102,11 +112,11 @@ export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[
               <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
             </linearGradient>
           </defs>
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={left} x2={left + plotW} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeDasharray="3 3" />
-              <text x={left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[11px]">
-                {hidden ? "" : axisMoney(t)}
+          {ticks.map((tick) => (
+            <g key={tick}>
+              <line x1={left} x2={left + plotW} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeDasharray="3 3" />
+              <text x={left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[11px]">
+                {hidden ? "" : axisMoney(tick)}
               </text>
             </g>
           ))}
@@ -199,14 +209,14 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
   const left = data.income.map((n) => ({ ...n, fill: "var(--success)" }));
   const right = data.expenses.map((n) => ({ ...n, fill: `var(--${n.color})` }));
   if (data.net_cents > 0) {
-    right.push({ key: "left-over", label: "Left over", cents: data.net_cents, color: "success", fill: "var(--success)" });
+    right.push({ key: "left-over", label: t("Left over"), cents: data.net_cents, color: "success", fill: "var(--success)" });
   }
   if (data.net_cents < 0) {
-    left.push({ key: "savings", label: "From savings", cents: -data.net_cents, color: "destructive", fill: "var(--destructive)" });
+    left.push({ key: "savings", label: t("From savings"), cents: -data.net_cents, color: "destructive", fill: "var(--destructive)" });
   }
   const total = Math.max(data.income_cents, data.expenses_cents);
   const wide = width >= MIN_WIDTH;
-  const label = `Money in ${money(data.income_cents)}, money out ${money(data.expenses_cents)}`;
+  const label = t("Money in {in}, money out {out}", { in: money(data.income_cents), out: money(data.expenses_cents) });
 
   let chart = null;
   if (width > 0 && total > 0 && wide) {
@@ -255,7 +265,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
         {L.map((n, i) => (
           <Label key={`lt-${n.key}`} x={NODE_W + 8} y={lYs[i]} label={n.label} cents={n.cents} hidden={hidden} />
         ))}
-        <Label x={xM + NODE_W + 8} y={height / 2} label="Cash flow" cents={total} bold hidden={hidden} />
+        <Label x={xM + NODE_W + 8} y={height / 2} label={t("Cash flow")} cents={total} bold hidden={hidden} />
         {R.map((n, i) => (
           <Label key={`rt-${n.key}`} x={xR - 8} y={rYs[i]} label={n.label} cents={n.cents} anchor="end" hidden={hidden} />
         ))}
@@ -307,10 +317,10 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
         {chart}
       </div>
       <div className={wide ? "sr-only" : undefined}>
-        <FlowList title="Money in" total={data.income_cents} items={left} />
+        <FlowList title={t("Money in")} total={data.income_cents} items={left} />
       </div>
       <div className="sr-only">
-        <FlowList title="Money out" total={data.expenses_cents} items={right} />
+        <FlowList title={t("Money out")} total={data.expenses_cents} items={right} />
       </div>
     </div>
   );
@@ -378,7 +388,7 @@ export function Donut({ slices, size = 160, label }: { slices: BreakdownSlice[];
           </g>
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="max-w-[88px] truncate text-xs text-muted-foreground">{current ? current.label : "Total"}</span>
+          <span className="max-w-[88px] truncate text-xs text-muted-foreground">{current ? current.label : t("Total")}</span>
           <span className="stat-number text-sm font-semibold">{formatCents(current ? current.cents : total)}</span>
           {current ? <span className="stat-number text-xs text-muted-foreground">{pct(current.cents)}%</span> : null}
         </div>

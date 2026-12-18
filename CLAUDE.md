@@ -62,7 +62,7 @@ next dev / next start (one long-running Node process — never deploy serverless
 
 ## Reminders
 
-- `reminders` table (migration 2), owner like `costs`: `vehicle_id` or `property_id`. Shown on both the Car and Property pages (`RemindersPanel` in `src/components/reminders.tsx`, rendered by `cost-tracker.tsx`); per-owner texts in its `TEXTS` map. `reminderKinds(owner)` excludes kinds that aren't dates (fuel, parking, wash, fines, rent received).
+- `reminders` table (migration 2), owner like `costs`: `vehicle_id` or `property_id`. Shown on both the Car and Property pages (`RemindersPanel` in `src/components/reminders.tsx`, rendered by `cost-tracker.tsx`); per-owner texts in `ownerTexts(owner)`. `reminderKinds(owner)` excludes kinds that aren't dates (fuel, parking, wash, fines, rent received).
 - Status from `days_left` vs `remind_days_before`: `overdue` / `soon` / `later`. `dueReminders()` (overdue + soon) feeds the dashboard's "Coming up".
 - **Done** (`completeReminder`): logs a cost through `addCost` when an amount is given (same kind, optional account and odometer), then moves `due_date` forward by `every_months` until it is after the done date, or deactivates a one-off reminder. `last_done` keeps the date.
 - There is no notification outside the app: reminders show on the Car/Property page and the dashboard.
@@ -92,6 +92,17 @@ next dev / next start (one long-running Node process — never deploy serverless
 - Shared lists: `transactions.tsx` (TransactionList with edit/delete), `recurring.tsx` (RecurringDialog/RecurringList), `cost-tracker.tsx` (Property and Car are one component, `owner = "property" | "vehicle"`).
 - Pages that need a selection read `searchParams` (a Promise in Next 16): `/accounts?account=`, `/budget?month=YYYY-MM`, `/property?id=`, `/car?id=`.
 
+## Translations (English, Bulgarian)
+
+- **English text is the key** (gettext style): `t("Net worth")`, `t("{n} of {total}", { n, total })`, `tp("{n} payment", "{n} payments", n)` from `@/i18n`. The first argument is always a double-quoted literal. Bulgarian lives in `src/i18n/bg/*.ts` (one file per area, merged in `bg/index.ts`); a missing key falls back to English.
+- **Option lists** (`ACCOUNT_TYPES`, `PROPERTY_KINDS`, `FREQUENCIES`…) use `labelled(value, "English")`, a getter that translates on read. Never call `t()` at module top level.
+- `new UserError("Pick a date.")` translates itself; use `new UserError("Text {x}.", { x })` for variables.
+- **The language** is the `language` setting in the real DB (Settings → Language; demo mode doesn't change it). `src/db/index.ts` feeds it to `@/i18n` on the server; `LanguageProvider` in `layout.tsx` feeds client components (keyed by language, so switching remounts the tree). The MCP server always uses English.
+- Money, numbers and dates follow the language (`en-IE`/`en-GB` vs `bg-BG`) through `formatCents`, `formatDate`… Use `intlLocale()` for any other `toLocale*` call.
+- Built-in categories show translated while their name is unchanged: queries use the SQL function `cat_name(c.key, c.name)`.
+- Not translated: anything stored in the DB (descriptions, names, notes, job logs), the demo seed, console output.
+- `npm run i18n:check` lists strings missing from the Bulgarian dictionary. Run it after adding UI text and add the Bulgarian in the same change.
+
 ## Conventions
 
 - **Money is integer cents** (`*_cents`) in the DB and server code; only prices (`price_eur`, `unit_price_eur`) and quantities are REAL. Display with `<Money cents>` / `formatCents` / `formatPrice` / `formatQuantity` / `formatPct` (`src/lib/money.ts`); parse input with `parseAmountToCents` / `parseDecimal` (accept `12.50` and `12,50`). Never format money by hand.
@@ -119,5 +130,6 @@ npm run build && npm start
 npm run mcp        # MCP server on stdio (from the project root)
 npm run demo:reset # rebuild data/demo.db from the seed
 npm run dev:demo   # http://localhost:3101 on demo data only, no price jobs
+npm run i18n:check # strings missing from the Bulgarian dictionary
 npm run typecheck  # tsc --noEmit
 ```

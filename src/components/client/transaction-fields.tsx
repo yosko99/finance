@@ -11,6 +11,7 @@ import { useState } from "react";
 import { AmountInput } from "@/components/fields";
 import { Field } from "@/components/kit";
 import { Input, NativeSelect } from "@/components/ui/input";
+import { t } from "@/i18n";
 import { today } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { Account } from "@/server/accounts";
@@ -24,13 +25,13 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
   kinds?: ("out" | "in" | "transfer")[];
 }) {
   const [kind, setKind] = useState(defaultKind);
-  const labels = { out: "Expense", in: "Income", transfer: "Transfer" };
+  const labels = { out: t("Expense"), in: t("Income"), transfer: t("Transfer") };
   const cats = categories.filter((c) => (kind === "in" ? c.kind === "income" : c.kind === "expense"));
   return (
     <>
       <input type="hidden" name="kind" value={kind} />
       {kinds.length > 1 ? (
-        <div className="grid grid-flow-col gap-1 rounded-md bg-secondary p-1" role="radiogroup" aria-label="Type">
+        <div className="grid grid-flow-col gap-1 rounded-md bg-secondary p-1" role="radiogroup" aria-label={t("Type")}>
           {kinds.map((k) => (
             <button
               key={k}
@@ -46,15 +47,15 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
         </div>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Amount (€)">
+        <Field label={t("Amount (€)")}>
           <AmountInput />
         </Field>
-        <Field label="Date">
+        <Field label={t("Date")}>
           <Input type="date" name="date" required defaultValue={today()} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={kind === "transfer" ? "From" : kind === "in" ? "Into account" : "From account"}>
+        <Field label={kind === "transfer" ? t("From") : kind === "in" ? t("Into account") : t("From account")}>
           <NativeSelect name="account_id" defaultValue={String(defaultAccountId ?? accounts[0]?.id ?? "")} required>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -64,7 +65,7 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
           </NativeSelect>
         </Field>
         {kind === "transfer" ? (
-          <Field label="To">
+          <Field label={t("To")}>
             <NativeSelect name="to_account_id" defaultValue={String(accounts[1]?.id ?? "")} required>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -74,9 +75,9 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
             </NativeSelect>
           </Field>
         ) : (
-          <Field label="Category">
+          <Field label={t("Category")}>
             <NativeSelect name="category_id" key={kind} defaultValue="">
-              <option value="">No category</option>
+              <option value="">{t("No category")}</option>
               {cats.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -86,8 +87,8 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
           </Field>
         )}
       </div>
-      <Field label="Description">
-        <Input name="description" placeholder={kind === "transfer" ? "Optional" : "What was it?"} />
+      <Field label={t("Description")}>
+        <Input name="description" placeholder={kind === "transfer" ? t("Optional") : t("What was it?")} />
       </Field>
     </>
   );

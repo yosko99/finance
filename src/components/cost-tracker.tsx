@@ -16,6 +16,7 @@ import { EmptyState, Field, Money, Page, Panel, Stat } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { intlLocale, t } from "@/i18n";
 import { formatDate, formatMonth, today } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -28,26 +29,26 @@ function OwnerDialog({ owner, item }: { owner: Owner; item?: Property | Vehicle 
   const v = item as Vehicle | undefined;
   return (
     <FormDialog
-      title={item ? `Edit ${item.name}` : isProperty ? "Add property" : "Add car"}
+      title={item ? t("Edit {name}", { name: item.name }) : isProperty ? t("Add property") : t("Add car")}
       action={isProperty ? savePropertyAction.bind(null, item?.id ?? null) : saveVehicleAction.bind(null, item?.id ?? null)}
       trigger={
         item ? (
           <Button variant="outline" size="sm">
-            <Pencil /> Edit
+            <Pencil /> {t("Edit")}
           </Button>
         ) : (
           <Button variant="outline">
-            <Plus /> {isProperty ? "Add property" : "Add car"}
+            <Plus /> {isProperty ? t("Add property") : t("Add car")}
           </Button>
         )
       }
     >
-      <Field label="Name">
-        <Input name="name" required defaultValue={item?.name} placeholder={isProperty ? "Flat in Sofia" : "Family car"} />
+      <Field label={t("Name")}>
+        <Input name="name" required defaultValue={item?.name} placeholder={isProperty ? t("Flat in Sofia") : t("Family car")} />
       </Field>
       {isProperty ? (
         <>
-          <Field label="How you use it">
+          <Field label={t("How you use it")}>
             <NativeSelect name="usage" defaultValue={p?.usage ?? "home"}>
               {USAGES.map((u) => (
                 <option key={u.value} value={u.value}>
@@ -56,31 +57,31 @@ function OwnerDialog({ owner, item }: { owner: Owner; item?: Property | Vehicle 
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Address (optional)">
+          <Field label={t("Address (optional)")}>
             <Input name="address" defaultValue={p?.address ?? undefined} />
           </Field>
         </>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Make">
+            <Field label={t("Make")}>
               <Input name="make" defaultValue={v?.make ?? undefined} placeholder="Toyota" />
             </Field>
-            <Field label="Model">
+            <Field label={t("Model")}>
               <Input name="model" defaultValue={v?.model ?? undefined} placeholder="Corolla" />
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Year">
+            <Field label={t("Year")}>
               <Input name="year" inputMode="numeric" defaultValue={v?.year ?? undefined} />
             </Field>
-            <Field label="Plate">
+            <Field label={t("Plate")}>
               <Input name="plate" defaultValue={v?.plate ?? undefined} />
             </Field>
           </div>
         </>
       )}
-      <Field label="Note (optional)">
+      <Field label={t("Note (optional)")}>
         <Textarea name="note" rows={2} defaultValue={item?.note ?? undefined} />
       </Field>
     </FormDialog>
@@ -90,11 +91,11 @@ function OwnerDialog({ owner, item }: { owner: Owner; item?: Property | Vehicle 
 function CostFields({ owner, accounts, lastMileage, cost }: { owner: Owner; accounts: Account[]; lastMileage: number | null; cost?: Cost }) {
   const isProperty = owner === "property";
   const kinds: readonly { value: string; label: string }[] = isProperty ? PROPERTY_KINDS : CAR_KINDS;
-  const account = <AccountSelect accounts={accounts} noneLabel="Don't change a balance" label="Account" defaultValue={cost ? cost.account_id : undefined} />;
+  const account = <AccountSelect accounts={accounts} noneLabel={t("Don't change a balance")} label={t("Account")} defaultValue={cost ? cost.account_id : undefined} />;
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Type">
+        <Field label={t("Type")}>
           <NativeSelect name="kind" defaultValue={cost?.kind ?? kinds[0].value}>
             {kinds.map((k) => (
               <option key={k.value} value={k.value}>
@@ -103,24 +104,24 @@ function CostFields({ owner, accounts, lastMileage, cost }: { owner: Owner; acco
             ))}
           </NativeSelect>
         </Field>
-        <Field label="Amount (€)">
+        <Field label={t("Amount (€)")}>
           <AmountInput defaultCents={cost?.amount_cents} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Date">
+        <Field label={t("Date")}>
           <Input type="date" name="date" required defaultValue={cost?.date ?? today()} />
         </Field>
         {isProperty ? (
           account
         ) : (
-          <Field label="Odometer (km, optional)">
+          <Field label={t("Odometer (km, optional)")}>
             <Input name="mileage" inputMode="numeric" defaultValue={cost?.mileage ?? undefined} placeholder={lastMileage ? String(lastMileage) : undefined} />
           </Field>
         )}
       </div>
       {!isProperty ? account : null}
-      <Field label="Note (optional)">
+      <Field label={t("Note (optional)")}>
         <Input name="note" defaultValue={cost?.note ?? undefined} />
       </Field>
     </>
@@ -137,9 +138,9 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
 
   if (!current) {
     return (
-      <Page title={isProperty ? "Property" : "Car"} subtitle={isProperty ? "Rent, mortgage, utilities, repairs and rent you receive." : "Fuel, insurance, service, tolls and every other car cost."}>
+      <Page title={isProperty ? t("Property") : t("Car")} subtitle={isProperty ? t("Rent, mortgage, utilities, repairs and rent you receive.") : t("Fuel, insurance, service, tolls and every other car cost.")}>
         <Panel>
-          <EmptyState icon={Icon} title={isProperty ? "No property yet" : "No car yet"} text={isProperty ? "Add the home you live in or one you rent out." : "Add a car to track what it costs you."} action={<OwnerDialog owner={owner} />} />
+          <EmptyState icon={Icon} title={isProperty ? t("No property yet") : t("No car yet")} text={isProperty ? t("Add the home you live in or one you rent out.") : t("Add a car to track what it costs you.")} action={<OwnerDialog owner={owner} />} />
         </Panel>
       </Page>
     );
@@ -154,19 +155,19 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
 
   return (
     <Page
-      title={isProperty ? "Property" : "Car"}
-      subtitle={isProperty ? "Rent, mortgage, utilities, repairs and rent you receive." : "Fuel, insurance, service, tolls and every other car cost."}
+      title={isProperty ? t("Property") : t("Car")}
+      subtitle={isProperty ? t("Rent, mortgage, utilities, repairs and rent you receive.") : t("Fuel, insurance, service, tolls and every other car cost.")}
       actions={
         <>
           <OwnerDialog owner={owner} />
           <FormDialog
-            title={`Add cost · ${current.name}`}
-            description="Taken from the account you pick (rent received is added to it)."
+            title={t("Add cost · {name}", { name: current.name })}
+            description={t("Taken from the account you pick (rent received is added to it).")}
             action={addCostAction.bind(null, owner, current.id)}
-            done="Cost added"
+            done={t("Cost added")}
             trigger={
               <Button>
-                <Plus /> {isProperty ? "Add cost or rent" : "Add cost"}
+                <Plus /> {isProperty ? t("Add cost or rent") : t("Add cost")}
               </Button>
             }
           >
@@ -176,7 +177,7 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
       }
     >
       {items.length > 1 ? (
-        <nav className="flex flex-wrap gap-2" aria-label={isProperty ? "Properties" : "Cars"}>
+        <nav className="flex flex-wrap gap-2" aria-label={isProperty ? t("Properties") : t("Cars")}>
           {items.map((i) => (
             <Link key={i.id} href={`${basePath}?id=${i.id}`} className={cn("rounded-full border border-border px-3.5 py-1.5 text-sm font-medium", i.id === current.id ? "bg-foreground text-background" : "bg-card hover:bg-accent")}>
               {i.name}
@@ -197,8 +198,8 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
         </div>
         <div className="flex gap-2">
           <OwnerDialog owner={owner} item={current} />
-          <ActionButton action={archiveOwnerAction.bind(null, owner, current.id)} confirm={`Archive ${current.name}? Its costs stay in your accounts and budget.`}>
-            <Archive /> Archive
+          <ActionButton action={archiveOwnerAction.bind(null, owner, current.id)} confirm={t("Archive {name}? Its costs stay in your accounts and budget.", { name: current.name })}>
+            <Archive /> {t("Archive")}
           </ActionButton>
         </div>
       </section>
@@ -206,32 +207,32 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
       <RemindersPanel owner={owner} ownerId={current.id} accounts={accounts} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="This month" value={<Money cents={s.this_month_cents} />} />
-        <Stat label="This year" value={<Money cents={s.this_year_cents} />} />
-        <Stat label="Average a month" value={<Money cents={s.avg_month_cents} />} hint="Last 12 months" />
+        <Stat label={t("This month")} value={<Money cents={s.this_month_cents} />} />
+        <Stat label={t("This year")} value={<Money cents={s.this_year_cents} />} />
+        <Stat label={t("Average a month")} value={<Money cents={s.avg_month_cents} />} hint={t("Last 12 months")} />
         {isProperty ? (
-          <Stat label="Rent received this year" value={<Money cents={s.income_year_cents} tone={s.income_year_cents ? "auto" : undefined} />} />
+          <Stat label={t("Rent received this year")} value={<Money cents={s.income_year_cents} tone={s.income_year_cents ? "auto" : undefined} />} />
         ) : (
-          <Stat label="Odometer" value={s.last_mileage ? `${s.last_mileage.toLocaleString("en-IE")} km` : "—"} hint="Highest reading entered" />
+          <Stat label={t("Odometer")} value={s.last_mileage ? t("{km} km", { km: s.last_mileage.toLocaleString(intlLocale()) }) : "—"} hint={t("Highest reading entered")} />
         )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Panel title="Last 12 months">
+        <Panel title={t("Last 12 months")}>
           <Bars
-            label="Costs per month"
+            label={t("Costs per month")}
             data={s.months.map((m) => ({
               label: formatMonth(m.month).slice(0, 3),
               title: formatMonth(m.month),
-              note: isProperty && m.income_cents ? `Net ${formatCents(m.income_cents - m.spent_cents)}` : undefined,
+              note: isProperty && m.income_cents ? t("Net {amount}", { amount: formatCents(m.income_cents - m.spent_cents) }) : undefined,
               values: isProperty && s.income_year_cents ? [
-                { name: "Costs", cents: m.spent_cents, color: "chart-1" },
-                { name: "Rent received", cents: m.income_cents, color: "chart-3" },
-              ] : [{ name: "Costs", cents: m.spent_cents, color: "chart-1" }],
+                { name: t("Costs"), cents: m.spent_cents, color: "chart-1" },
+                { name: t("Rent received"), cents: m.income_cents, color: "chart-3" },
+              ] : [{ name: t("Costs"), cents: m.spent_cents, color: "chart-1" }],
             }))}
           />
         </Panel>
-        <Panel title="Where it goes" description="Last 12 months">
+        <Panel title={t("Where it goes")} description={t("Last 12 months")}>
           {s.by_kind.length ? (
             <ul className="space-y-3">
               {s.by_kind.map((k) => {
@@ -250,12 +251,12 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
               })}
             </ul>
           ) : (
-            <p className="py-6 text-center text-sm text-muted-foreground">No costs yet.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">{t("No costs yet.")}</p>
           )}
         </Panel>
       </div>
 
-      <Panel title="All entries">
+      <Panel title={t("All entries")}>
         {s.costs.length ? (
           <ul className="divide-y divide-border">
             {s.costs.map((c) => (
@@ -264,32 +265,32 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{kindLabel(owner, c.kind)}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {[c.note, c.mileage ? `${c.mileage.toLocaleString("en-IE")} km` : null, c.account_name ?? "No account"].filter(Boolean).join(" · ")}
+                    {[c.note, c.mileage ? t("{km} km", { km: c.mileage.toLocaleString(intlLocale()) }) : null, c.account_name ?? t("No account")].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                {c.kind === "rent_income" ? <Badge tone="success">Income</Badge> : null}
+                {c.kind === "rent_income" ? <Badge tone="success">{t("Income")}</Badge> : null}
                 <Money cents={c.kind === "rent_income" ? c.amount_cents : -c.amount_cents} tone={c.kind === "rent_income" ? "auto" : undefined} sign className="text-sm" />
                 <FormDialog
-                  title={`Edit · ${kindLabel(owner, c.kind)}`}
-                  description="The account's balance follows the change."
+                  title={t("Edit · {kind}", { kind: kindLabel(owner, c.kind) })}
+                  description={t("The account's balance follows the change.")}
                   action={updateCostAction.bind(null, c.id)}
-                  done="Saved"
+                  done={t("Saved")}
                   trigger={
-                    <Button variant="ghost" size="icon-sm" aria-label="Edit entry" title="Edit">
+                    <Button variant="ghost" size="icon-sm" aria-label={t("Edit entry")} title={t("Edit")}>
                       <Pencil />
                     </Button>
                   }
                 >
                   <CostFields owner={owner} accounts={accounts} lastMileage={s.last_mileage} cost={c} />
                 </FormDialog>
-                <ActionButton variant="ghost" size="icon-sm" title="Delete" action={deleteCostAction.bind(null, c.id)} confirm="Delete this entry? Its amount goes back to the account.">
+                <ActionButton variant="ghost" size="icon-sm" title={t("Delete")} action={deleteCostAction.bind(null, c.id)} confirm={t("Delete this entry? Its amount goes back to the account.")}>
                   <Trash2 />
                 </ActionButton>
               </li>
             ))}
           </ul>
         ) : (
-          <EmptyState icon={Icon} title="Nothing logged yet" text={isProperty ? "Add a utility bill, repair or the rent you received." : "Add fuel, insurance or a service."} />
+          <EmptyState icon={Icon} title={t("Nothing logged yet")} text={isProperty ? t("Add a utility bill, repair or the rent you received.") : t("Add fuel, insurance or a service.")} />
         )}
       </Panel>
     </Page>

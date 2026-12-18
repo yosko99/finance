@@ -10,6 +10,7 @@ import { useState } from "react";
  */
 import { Field } from "@/components/kit";
 import { Input, NativeSelect } from "@/components/ui/input";
+import { t } from "@/i18n";
 import { today } from "@/lib/dates";
 import { formatEur, formatPrice, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,7 @@ export function PurchaseFields({ assets, accounts, defaultAssetId, purchase }: {
   return (
     <>
       <input type="hidden" name="price_mode" value={mode} />
-      <Field label="Asset">
+      <Field label={t("Asset")}>
         <NativeSelect name="asset_id" value={assetId} onChange={(e) => setAssetId(e.target.value)} required>
           {assets.map((a) => (
             <option key={a.id} value={a.id}>
@@ -55,20 +56,20 @@ export function PurchaseFields({ assets, accounts, defaultAssetId, purchase }: {
         </NativeSelect>
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Quantity" hint={asset?.type === "metal" ? "Troy ounces" : undefined}>
+        <Field label={t("Quantity")} hint={asset?.type === "metal" ? t("Troy ounces") : undefined}>
           <Input name="quantity" inputMode="decimal" required value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0.5" className="stat-number" />
         </Field>
-        <Field label="Date">
+        <Field label={t("Date")}>
           <Input type="date" name="date" required defaultValue={purchase?.date ?? today()} />
         </Field>
       </div>
       <div className="grid gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">{mode === "unit" ? "Price per unit (€)" : "Total paid incl. fee (€)"}</span>
+          <span className="text-sm font-medium">{mode === "unit" ? t("Price per unit (€)") : t("Total paid incl. fee (€)")}</span>
           <div className="grid grid-flow-col gap-1 rounded-sm bg-secondary p-0.5 text-xs">
             {(["unit", "total"] as const).map((m) => (
               <button key={m} type="button" onClick={() => setMode(m)} className={cn("rounded-[8px] px-2 py-1 text-muted-foreground", mode === m && "bg-card text-foreground card-soft")}>
-                {m === "unit" ? "Per unit" : "Total"}
+                {m === "unit" ? t("Per unit") : t("Total")}
               </button>
             ))}
           </div>
@@ -76,30 +77,30 @@ export function PurchaseFields({ assets, accounts, defaultAssetId, purchase }: {
         <Input name="price" inputMode="decimal" required value={price} onChange={(e) => setPrice(e.target.value)} placeholder={asset?.price_eur ? String(Number(asset.price_eur.toFixed(4))) : "0.00"} className="stat-number" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Fee (€, optional)">
+        <Field label={t("Fee (€, optional)")}>
           <Input name="fee" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0.00" className="stat-number" />
         </Field>
-        <Field label="Paid from">
+        <Field label={t("Paid from")}>
           <NativeSelect name="account_id" defaultValue={purchase ? String(purchase.account_id ?? "") : String(accounts[0]?.id ?? "")}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
-            <option value="">Don't change a balance (already owned)</option>
+            <option value="">{t("Don't change a balance (already owned)")}</option>
           </NativeSelect>
         </Field>
       </div>
-      <Field label="Note (optional)">
+      <Field label={t("Note (optional)")}>
         <Input name="note" defaultValue={purchase?.note ?? ""} />
       </Field>
       {total !== null ? (
         <p className="rounded-sm bg-secondary px-3 py-2 text-sm">
-          Total <span className="stat-number">{formatEur(total)}</span>
+          {t("Total")} <span className="stat-number">{formatEur(total)}</span>
           {unit !== null ? (
             <span className="text-muted-foreground">
               {" "}
-              · <span className="stat-number">{formatPrice(unit)}</span> per unit
+              · <span className="stat-number">{formatPrice(unit)}</span> {t("per unit")}
             </span>
           ) : null}
         </p>

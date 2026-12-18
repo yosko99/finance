@@ -14,6 +14,7 @@ import { PurchaseFields } from "@/components/client/purchase-fields";
 import { Change, EmptyState, Money, Page, Panel, Stat } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { formatDate } from "@/lib/dates";
 import { formatPct, formatPrice, formatQuantity } from "@/lib/money";
 import { listAccounts } from "@/server/accounts";
@@ -23,18 +24,18 @@ import { lastRun } from "@/server/prices";
 function AssetDialog({ asset }: { asset?: Asset }) {
   return (
     <FormDialog
-      title={asset ? `Edit ${asset.name}` : "Add asset"}
-      description={asset ? undefined : "An ETF, stock, coin or anything else you invest in. Add purchases to it after."}
+      title={asset ? t("Edit {name}", { name: asset.name }) : t("Add asset")}
+      description={asset ? undefined : t("An ETF, stock, coin or anything else you invest in. Add purchases to it after.")}
       action={saveAssetAction.bind(null, asset?.id ?? null)}
-      done={asset ? "Saved" : "Asset added"}
+      done={asset ? t("Saved") : t("Asset added")}
       trigger={
         asset ? (
-          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${asset.name}`}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("Edit {name}", { name: asset.name })}>
             <Pencil />
           </Button>
         ) : (
           <Button variant="outline">
-            <Plus /> Add asset
+            <Plus /> {t("Add asset")}
           </Button>
         )
       }
@@ -48,18 +49,18 @@ function PurchaseDialog({ assets, defaultAssetId, compact }: { assets: Asset[]; 
   const accounts = listAccounts();
   return (
     <FormDialog
-      title="Add purchase"
-      description="Adds to the asset and takes the money from the account."
+      title={t("Add purchase")}
+      description={t("Adds to the asset and takes the money from the account.")}
       action={addPurchaseAction}
-      done="Purchase added"
+      done={t("Purchase added")}
       trigger={
         compact ? (
-          <Button variant="ghost" size="icon-sm" aria-label="Add purchase" title="Add purchase">
+          <Button variant="ghost" size="icon-sm" aria-label={t("Add purchase")} title={t("Add purchase")}>
             <ShoppingCart />
           </Button>
         ) : (
           <Button>
-            <ShoppingCart /> Add purchase
+            <ShoppingCart /> {t("Add purchase")}
           </Button>
         )
       }
@@ -74,12 +75,12 @@ function EditPurchaseDialog({ assets, purchase }: { assets: Asset[]; purchase: P
   const options = assets.some((a) => a.id === purchase.asset_id) ? assets : [...assets, getAsset(purchase.asset_id)];
   return (
     <FormDialog
-      title="Edit purchase"
-      description="The account's balance follows the change."
+      title={t("Edit purchase")}
+      description={t("The account's balance follows the change.")}
       action={updatePurchaseAction.bind(null, purchase.id)}
-      done="Purchase saved"
+      done={t("Purchase saved")}
       trigger={
-        <Button variant="ghost" size="icon-sm" aria-label="Edit purchase" title="Edit purchase">
+        <Button variant="ghost" size="icon-sm" aria-label={t("Edit purchase")} title={t("Edit purchase")}>
           <Pencil />
         </Button>
       }
@@ -102,8 +103,8 @@ export default function PortfolioPage() {
 
   return (
     <Page
-      title="Portfolio"
-      subtitle="Prices update at the end of each day: ETFs from Marketstack on trading days, crypto and metals from CoinGecko."
+      title={t("Portfolio")}
+      subtitle={t("Prices update at the end of each day: ETFs from Marketstack on trading days, crypto and metals from CoinGecko.")}
       actions={
         <>
           <AssetDialog />
@@ -113,29 +114,29 @@ export default function PortfolioPage() {
     >
       {!assets.length ? (
         <Panel>
-          <EmptyState icon={BarChart3} title="No assets yet" text="Add an ETF, coin or other asset, then record each purchase. Its value follows the end-of-day price." action={<AssetDialog />} />
+          <EmptyState icon={BarChart3} title={t("No assets yet")} text={t("Add an ETF, coin or other asset, then record each purchase. Its value follows the end-of-day price.")} action={<AssetDialog />} />
         </Panel>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Value" value={<Money cents={totals.value_cents} />} />
-            <Stat label="Put in" value={<Money cents={totals.cost_cents} />} hint="Purchases incl. fees" />
-            <Stat label="Profit / loss" value={<Money cents={totals.pnl_cents} tone="auto" sign />} hint={formatPct(totals.pnl_pct)} />
-            <Stat label="Last day" value={<Money cents={totals.day_change_cents} tone="auto" sign />} hint={formatPct(totals.day_change_pct)} />
+            <Stat label={t("Value")} value={<Money cents={totals.value_cents} />} />
+            <Stat label={t("Put in")} value={<Money cents={totals.cost_cents} />} hint={t("Purchases incl. fees")} />
+            <Stat label={t("Profit / loss")} value={<Money cents={totals.pnl_cents} tone="auto" sign />} hint={formatPct(totals.pnl_pct)} />
+            <Stat label={t("Last day")} value={<Money cents={totals.day_change_cents} tone="auto" sign />} hint={formatPct(totals.day_change_pct)} />
           </div>
 
           <Panel
-            title="Holdings"
+            title={t("Holdings")}
             action={
               <>
                 {hasStocks ? (
-                  <ActionButton action={updatePricesAction.bind(null, "marketstack")} confirm="Fetch ETF/stock prices from Marketstack now? This uses 1 request per exchange from your monthly allowance.">
-                    <RefreshCw /> ETF prices
+                  <ActionButton action={updatePricesAction.bind(null, "marketstack")} confirm={t("Fetch ETF/stock prices from Marketstack now? This uses 1 request per exchange from your monthly allowance.")}>
+                    <RefreshCw /> {t("ETF prices")}
                   </ActionButton>
                 ) : null}
                 {hasCrypto ? (
                   <ActionButton action={updatePricesAction.bind(null, "crypto")}>
-                    <RefreshCw /> Crypto prices
+                    <RefreshCw /> {t("Crypto prices")}
                   </ActionButton>
                 ) : null}
               </>
@@ -145,13 +146,13 @@ export default function PortfolioPage() {
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr className="border-b border-border">
-                    <th className="pb-2 font-medium">Asset</th>
-                    <th className="pb-2 text-right font-medium">Quantity</th>
-                    <th className="pb-2 text-right font-medium">Avg. cost</th>
-                    <th className="pb-2 text-right font-medium">Price</th>
-                    <th className="pb-2 text-right font-medium">Value</th>
-                    <th className="pb-2 text-right font-medium">Profit / loss</th>
-                    <th className="pb-2 text-right font-medium">Last day</th>
+                    <th className="pb-2 font-medium">{t("Asset")}</th>
+                    <th className="pb-2 text-right font-medium">{t("Quantity")}</th>
+                    <th className="pb-2 text-right font-medium">{t("Avg. cost")}</th>
+                    <th className="pb-2 text-right font-medium">{t("Price")}</th>
+                    <th className="pb-2 text-right font-medium">{t("Value")}</th>
+                    <th className="pb-2 text-right font-medium">{t("Profit / loss")}</th>
+                    <th className="pb-2 text-right font-medium">{t("Last day")}</th>
                     <th className="pb-2" />
                   </tr>
                 </thead>
@@ -161,7 +162,7 @@ export default function PortfolioPage() {
                       <td className="py-3 pr-3">
                         <p className="font-medium">{h.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {[h.symbol, h.exchange, ASSET_TYPES.find((t) => t.value === h.type)?.label].filter(Boolean).join(" · ")}
+                          {[h.symbol, h.exchange, ASSET_TYPES.find((type) => type.value === h.type)?.label].filter(Boolean).join(" · ")}
                         </p>
                       </td>
                       <td className="stat-number py-3 text-right">{formatQuantity(h.quantity)}</td>
@@ -169,7 +170,7 @@ export default function PortfolioPage() {
                       <td className="py-3 text-right">
                         <span className="stat-number">{formatPrice(h.price_eur)}</span>
                         <p className="text-xs text-muted-foreground">
-                          {h.price_source === "manual" ? "manual · " : ""}
+                          {h.price_source === "manual" ? `${t("manual")} · ` : ""}
                           {formatDate(h.price_date, { day: "numeric", month: "short" })}
                         </p>
                       </td>
@@ -182,7 +183,7 @@ export default function PortfolioPage() {
                         <div className="flex justify-end gap-0.5">
                           <PurchaseDialog assets={assets} defaultAssetId={h.id} compact />
                           <AssetDialog asset={h} />
-                          <ActionButton variant="ghost" size="icon-sm" title="Remove" action={deleteAssetAction.bind(null, h.id)} confirm={h.purchases ? `Archive ${h.name}? Its purchases stay recorded.` : `Delete ${h.name}?`}>
+                          <ActionButton variant="ghost" size="icon-sm" title={t("Remove")} action={deleteAssetAction.bind(null, h.id)} confirm={h.purchases ? t("Archive {name}? Its purchases stay recorded.", { name: h.name }) : t("Delete {name}?", { name: h.name })}>
                             <Trash2 />
                           </ActionButton>
                         </div>
@@ -208,11 +209,13 @@ export default function PortfolioPage() {
                     </div>
                   </div>
                   <div className="mt-1 flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Last day {formatPct(h.day_change_pct)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("Last day")} {formatPct(h.day_change_pct)}
+                    </span>
                     <div className="flex gap-0.5">
                       <PurchaseDialog assets={assets} defaultAssetId={h.id} compact />
                       <AssetDialog asset={h} />
-                      <ActionButton variant="ghost" size="icon-sm" title="Remove" action={deleteAssetAction.bind(null, h.id)} confirm={h.purchases ? `Archive ${h.name}? Its purchases stay recorded.` : `Delete ${h.name}?`}>
+                      <ActionButton variant="ghost" size="icon-sm" title={t("Remove")} action={deleteAssetAction.bind(null, h.id)} confirm={h.purchases ? t("Archive {name}? Its purchases stay recorded.", { name: h.name }) : t("Delete {name}?", { name: h.name })}>
                         <Trash2 />
                       </ActionButton>
                     </div>
@@ -223,22 +226,22 @@ export default function PortfolioPage() {
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
               {stocks ? (
                 <span>
-                  ETF prices {formatDate(stocks.at)}: {stocks.ok ? stocks.message : <span className="text-destructive">{stocks.message}</span>}
+                  {t("ETF prices")} {formatDate(stocks.at)}: {stocks.ok ? stocks.message : <span className="text-destructive">{stocks.message}</span>}
                 </span>
               ) : null}
               {crypto ? (
                 <span>
-                  Crypto prices {formatDate(crypto.at)}: {crypto.ok ? crypto.message : <span className="text-destructive">{crypto.message}</span>}
+                  {t("Crypto prices")} {formatDate(crypto.at)}: {crypto.ok ? crypto.message : <span className="text-destructive">{crypto.message}</span>}
                 </span>
               ) : null}
             </div>
           </Panel>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Panel title="Value over time" description="One point per day after the end-of-day update">
-              <LineChart label="Portfolio value" points={history.map((h) => ({ date: h.date, value: h.value_cents, base: h.cost_cents }))} />
+            <Panel title={t("Value over time")} description={t("One point per day after the end-of-day update")}>
+              <LineChart label={t("Portfolio value")} points={history.map((h) => ({ date: h.date, value: h.value_cents, base: h.cost_cents }))} />
             </Panel>
-            <Panel title="Purchases" description="Newest first">
+            <Panel title={t("Purchases")} description={t("Newest first")}>
               {purchases.length ? (
                 <ul className="divide-y divide-border">
                   {purchases.map((p) => (
@@ -248,19 +251,19 @@ export default function PortfolioPage() {
                         <p className="truncate text-sm font-medium">{p.asset_name}</p>
                         <p className="truncate text-xs text-muted-foreground">
                           {formatQuantity(p.quantity)} × {formatPrice(p.unit_price_eur)}
-                          {p.fee_cents ? ` + fee` : ""} · {p.account_name ?? <Badge className="py-0">no account</Badge>}
+                          {p.fee_cents ? ` + ${t("fee")}` : ""} · {p.account_name ?? <Badge className="py-0">{t("no account")}</Badge>}
                         </p>
                       </div>
                       <Money cents={-p.total_cents} className="text-sm" />
                       <EditPurchaseDialog assets={assets} purchase={p} />
-                      <ActionButton variant="ghost" size="icon-sm" title="Delete purchase" action={deletePurchaseAction.bind(null, p.id)} confirm="Delete this purchase? The money goes back to the account.">
+                      <ActionButton variant="ghost" size="icon-sm" title={t("Delete purchase")} action={deletePurchaseAction.bind(null, p.id)} confirm={t("Delete this purchase? The money goes back to the account.")}>
                         <Trash2 />
                       </ActionButton>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-sm text-muted-foreground">No purchases yet.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">{t("No purchases yet.")}</p>
               )}
             </Panel>
           </div>

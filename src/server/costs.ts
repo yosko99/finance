@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { db } from "@/db";
+import { labelled } from "@/i18n";
 import { isIsoDate, shiftMonth, today } from "@/lib/dates";
 import { requireAccount } from "./accounts";
 import { categoryIdByKey } from "./categories";
@@ -11,45 +12,45 @@ import { insertTransaction } from "./transactions";
 export type Owner = "property" | "vehicle";
 
 export const PROPERTY_KINDS = [
-  { value: "rent", label: "Rent" },
-  { value: "mortgage", label: "Mortgage" },
-  { value: "electricity", label: "Electricity" },
-  { value: "water", label: "Water" },
-  { value: "heating", label: "Heating" },
-  { value: "gas", label: "Gas" },
-  { value: "internet", label: "Internet & TV" },
-  { value: "fees", label: "Building fees" },
-  { value: "tax", label: "Property tax" },
-  { value: "insurance", label: "Insurance" },
-  { value: "repair", label: "Repairs" },
-  { value: "furnishing", label: "Furnishing" },
-  { value: "cleaning", label: "Cleaning" },
-  { value: "other", label: "Other" },
-  { value: "rent_income", label: "Rent received" },
+  labelled("rent", "Rent"),
+  labelled("mortgage", "Mortgage"),
+  labelled("electricity", "Electricity"),
+  labelled("water", "Water"),
+  labelled("heating", "Heating"),
+  labelled("gas", "Gas"),
+  labelled("internet", "Internet & TV"),
+  labelled("fees", "Building fees"),
+  labelled("tax", "Property tax"),
+  labelled("insurance", "Insurance"),
+  labelled("repair", "Repairs"),
+  labelled("furnishing", "Furnishing"),
+  labelled("cleaning", "Cleaning"),
+  labelled("other", "Other"),
+  labelled("rent_income", "Rent received"),
 ] as const;
 
 export const CAR_KINDS = [
-  { value: "fuel", label: "Fuel / charging" },
-  { value: "insurance", label: "Insurance" },
-  { value: "casco", label: "Comprehensive cover" },
-  { value: "vignette", label: "Vignette / tolls" },
-  { value: "tires", label: "Tyres" },
-  { value: "service", label: "Service" },
-  { value: "repair", label: "Repairs" },
-  { value: "inspection", label: "Inspection" },
-  { value: "tax", label: "Road tax" },
-  { value: "parking", label: "Parking" },
-  { value: "wash", label: "Car wash" },
-  { value: "fine", label: "Fines" },
-  { value: "loan", label: "Loan / lease" },
-  { value: "other", label: "Other" },
+  labelled("fuel", "Fuel / charging"),
+  labelled("insurance", "Insurance"),
+  labelled("casco", "Comprehensive cover"),
+  labelled("vignette", "Vignette / tolls"),
+  labelled("tires", "Tyres"),
+  labelled("service", "Service"),
+  labelled("repair", "Repairs"),
+  labelled("inspection", "Inspection"),
+  labelled("tax", "Road tax"),
+  labelled("parking", "Parking"),
+  labelled("wash", "Car wash"),
+  labelled("fine", "Fines"),
+  labelled("loan", "Loan / lease"),
+  labelled("other", "Other"),
 ] as const;
 
 export const USAGES = [
-  { value: "home", label: "My home" },
-  { value: "rented", label: "I rent it" },
-  { value: "rental", label: "I rent it out" },
-  { value: "other", label: "Other" },
+  labelled("home", "My home"),
+  labelled("rented", "I rent it"),
+  labelled("rental", "I rent it out"),
+  labelled("other", "Other"),
 ] as const;
 
 const UTILITY_KINDS = new Set(["electricity", "water", "heating", "gas", "internet"]);
@@ -107,8 +108,11 @@ export type CostInput = { kind: string; date: string; amountCents: number; note:
 function checkCost(owner: Owner, ownerId: number, input: CostInput) {
   const table = owner === "property" ? "properties" : "vehicles";
   const target = db().prepare(`SELECT name FROM ${table} WHERE id = ?`).get(ownerId) as { name: string } | undefined;
+  if (!target && owner === "property") {
+    throw new UserError("That property doesn't exist.");
+  }
   if (!target) {
-    throw new UserError(owner === "property" ? "That property doesn't exist." : "That car doesn't exist.");
+    throw new UserError("That car doesn't exist.");
   }
   const kinds: readonly { value: string }[] = owner === "property" ? PROPERTY_KINDS : CAR_KINDS;
   if (!kinds.some((k) => k.value === input.kind)) {

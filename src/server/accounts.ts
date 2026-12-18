@@ -2,17 +2,18 @@
  * Internal dependencies
  */
 import { db } from "@/db";
+import { labelled } from "@/i18n";
 import { today } from "@/lib/dates";
 import { UserError } from "./errors";
 
 export type AccountType = "bank" | "cash" | "savings" | "card" | "other";
 
-export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
-  { value: "bank", label: "Bank account" },
-  { value: "cash", label: "Cash" },
-  { value: "savings", label: "Savings" },
-  { value: "card", label: "Credit card" },
-  { value: "other", label: "Other" },
+export const ACCOUNT_TYPES: { value: AccountType; readonly label: string }[] = [
+  labelled("bank", "Bank account"),
+  labelled("cash", "Cash"),
+  labelled("savings", "Savings"),
+  labelled("card", "Credit card"),
+  labelled("other", "Other"),
 ];
 
 export type Account = {
@@ -49,7 +50,7 @@ export function requireAccount(id: number): Account {
     throw new UserError("That account doesn't exist.");
   }
   if (account.archived) {
-    throw new UserError(`${account.name} is archived.`);
+    throw new UserError("{name} is archived.", { name: account.name });
   }
   return account;
 }

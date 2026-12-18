@@ -16,6 +16,7 @@ import { Dot, EmptyState, Field, Money, Page, Panel, ProgressBar, Stat } from "@
 import { TransactionList } from "@/components/transactions";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
+import { t, tp } from "@/i18n";
 import { currentMonth, formatMonth, isMonth, shiftMonth } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { listAccounts } from "@/server/accounts";
@@ -27,10 +28,10 @@ function ShareBar({ cents, total, color, label }: { cents: number; total: number
   const pct = total > 0 ? (cents / total) * 100 : 0;
   return (
     <>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={`${label}: ${Math.round(pct)}% of spending`}>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={t("{label}: {pct}% of spending", { label, pct: Math.round(pct) })}>
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: `var(--${color})` }} />
       </div>
-      {cents > 0 ? <p className="mt-1 text-xs text-muted-foreground">{Math.round(pct)}% of spending · no budget set</p> : null}
+      {cents > 0 ? <p className="mt-1 text-xs text-muted-foreground">{t("{pct}% of spending · no budget set", { pct: Math.round(pct) })}</p> : null}
     </>
   );
 }
@@ -47,32 +48,32 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   return (
     <Page
-      title="Budget"
-      subtitle="Everything you spend: bills, subscriptions, property, car and day-to-day spending."
+      title={t("Budget")}
+      subtitle={t("Everything you spend: bills, subscriptions, property, car and day-to-day spending.")}
       actions={
         <>
           <div className="flex items-center gap-1 rounded-md border border-border bg-card p-1">
             <Button variant="ghost" size="icon-sm" asChild>
-              <Link href={`/budget?month=${shiftMonth(month, -1)}`} aria-label="Previous month">
+              <Link href={`/budget?month=${shiftMonth(month, -1)}`} aria-label={t("Previous month")}>
                 <ChevronLeft />
               </Link>
             </Button>
             <span className="min-w-32 text-center text-sm font-medium">{formatMonth(month)}</span>
             <Button variant="ghost" size="icon-sm" asChild>
-              <Link href={`/budget?month=${shiftMonth(month, 1)}`} aria-label="Next month">
+              <Link href={`/budget?month=${shiftMonth(month, 1)}`} aria-label={t("Next month")}>
                 <ChevronRight />
               </Link>
             </Button>
           </div>
           {accounts.length ? (
             <FormDialog
-              title="Add spending"
-              description="Groceries, a dinner, a gift… taken from the account straight away."
+              title={t("Add spending")}
+              description={t("Groceries, a dinner, a gift… taken from the account straight away.")}
               action={addTransactionAction}
-              done="Spending added"
+              done={t("Spending added")}
               trigger={
                 <Button>
-                  <Plus /> Add spending
+                  <Plus /> {t("Add spending")}
                 </Button>
               }
             >
@@ -83,42 +84,42 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       }
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Income" value={<Money cents={tot.income_cents} />} />
-        <Stat label="Spent" value={<Money cents={tot.spent_cents} />} hint={tot.budget_cents ? <>of <Money cents={tot.budget_cents} /> budget</> : "No budgets set"} />
-        <Stat label="Saved" value={<Money cents={saved} tone="auto" />} hint={tot.income_cents > 0 ? `${Math.round((saved / tot.income_cents) * 100)}% of income` : undefined} />
+        <Stat label={t("Income")} value={<Money cents={tot.income_cents} />} />
+        <Stat label={t("Spent")} value={<Money cents={tot.spent_cents} />} hint={tot.budget_cents ? <>{t("out of a budget of")} <Money cents={tot.budget_cents} /></> : t("No budgets set")} />
+        <Stat label={t("Savings")} value={<Money cents={saved} tone="auto" />} hint={tot.income_cents > 0 ? t("{pct}% of income", { pct: Math.round((saved / tot.income_cents) * 100) }) : undefined} />
         <Stat
-          label={isCurrent ? "Budget left" : "Budget result"}
+          label={isCurrent ? t("Budget left") : t("Budget result")}
           value={tot.budget_cents ? <Money cents={tot.budget_cents - tot.spent_cents} tone="auto" /> : "—"}
-          hint={tot.uncategorized_cents ? <><Money cents={tot.uncategorized_cents} /> has no category</> : undefined}
+          hint={tot.uncategorized_cents ? <>{t("No category:")} <Money cents={tot.uncategorized_cents} /></> : undefined}
         />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel
-          title="By category"
-          description="Without a budget, a bar shows its share of the month’s spending. Set one with the pencil."
+          title={t("By category")}
+          description={t("Without a budget, a bar shows its share of the month’s spending. Set one with the pencil.")}
           action={
             <FormDialog
-              title="Add category"
+              title={t("Add category")}
               action={saveCategoryAction.bind(null, null)}
               trigger={
                 <Button variant="outline" size="sm">
-                  <Tags /> Add category
+                  <Tags /> {t("Add category")}
                 </Button>
               }
             >
-              <Field label="Name">
+              <Field label={t("Name")}>
                 <Input name="name" required />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Type">
+                <Field label={t("Type")}>
                   <NativeSelect name="kind" defaultValue="expense">
-                    <option value="expense">Expense</option>
-                    <option value="income">Income</option>
+                    <option value="expense">{t("Expense")}</option>
+                    <option value="income">{t("Income")}</option>
                   </NativeSelect>
                 </Field>
-                <Field label="Monthly budget (€)">
-                  <AmountInput name="budget" required={false} placeholder="Optional" />
+                <Field label={t("Monthly budget (€)")}>
+                  <AmountInput name="budget" required={false} placeholder={t("Optional")} />
                 </Field>
               </div>
             </FormDialog>
@@ -140,32 +141,32 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                     ) : null}
                   </span>
                   <FormDialog
-                    title={`Edit ${c.name}`}
+                    title={t("Edit {name}", { name: c.name })}
                     action={saveCategoryAction.bind(null, c.id)}
                     trigger={
-                      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${c.name}`}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("Edit {name}", { name: c.name })}>
                         <Pencil />
                       </Button>
                     }
                   >
-                    <Field label="Name">
+                    <Field label={t("Name")}>
                       <Input name="name" required defaultValue={c.name} />
                     </Field>
-                    <Field label="Monthly budget (€)" hint="Leave empty for no budget">
-                      <AmountInput name="budget" required={false} defaultCents={c.budget_cents} placeholder="No budget" />
+                    <Field label={t("Monthly budget (€)")} hint={t("Leave empty for no budget")}>
+                      <AmountInput name="budget" required={false} defaultCents={c.budget_cents} placeholder={t("No budget")} />
                     </Field>
                   </FormDialog>
                   {!c.key ? (
-                    <ActionButton variant="ghost" size="icon-sm" title={`Remove ${c.name}`} action={archiveCategoryAction.bind(null, c.id)} confirm={`Remove ${c.name}? Past spending keeps it.`}>
+                    <ActionButton variant="ghost" size="icon-sm" title={t("Remove {name}", { name: c.name })} action={archiveCategoryAction.bind(null, c.id)} confirm={t("Remove {name}? Past spending keeps it.", { name: c.name })}>
                       <Trash2 />
                     </ActionButton>
                   ) : null}
                 </div>
                 {c.budget_cents ? (
                   <>
-                    <ProgressBar value={c.spent_cents} max={c.budget_cents} label={`${c.name} budget used`} />
+                    <ProgressBar value={c.spent_cents} max={c.budget_cents} label={t("{name}: budget used", { name: c.name })} />
                     <p className={c.spent_cents > c.budget_cents ? "mt-1 text-xs text-destructive" : "mt-1 text-xs text-muted-foreground"}>
-                      {c.spent_cents > c.budget_cents ? <><Money cents={c.spent_cents - c.budget_cents} /> over budget</> : <><Money cents={c.budget_cents - c.spent_cents} /> left</>}
+                      {c.spent_cents > c.budget_cents ? <>{t("Over budget by")} <Money cents={c.spent_cents - c.budget_cents} /></> : <>{t("Left:")} <Money cents={c.budget_cents - c.spent_cents} /></>}
                     </p>
                   </>
                 ) : (
@@ -177,42 +178,42 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
               <li>
                 <div className="mb-1.5 flex items-center gap-2">
                   <Dot color="chart-8" />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">No category</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">{t("No category")}</span>
                   <Money cents={tot.uncategorized_cents} className="text-sm" />
                   <span className="w-8" />
                 </div>
-                <ShareBar cents={tot.uncategorized_cents} total={tot.spent_cents} color="chart-8" label="No category" />
+                <ShareBar cents={tot.uncategorized_cents} total={tot.spent_cents} color="chart-8" label={t("No category")} />
               </li>
             ) : null}
           </ul>
         </Panel>
         <div className="space-y-4">
-          <Panel title="Spending calendar" description="Darker days, more spent. Click a day to see the payments.">
+          <Panel title={t("Spending calendar")} description={t("Darker days, more spent. Click a day to see the payments.")}>
             <SpendingCalendar
               month={month}
               daily={data.daily}
-              items={data.spending.map((t) => ({
-                id: t.id,
-                date: t.date,
-                description: t.description,
-                category_name: t.category_name,
-                category_color: t.category_color,
-                account_name: t.account_name,
-                amount_cents: t.amount_cents,
-                source_label: t.source === "manual" ? null : SOURCE_LABELS[t.source],
+              items={data.spending.map((tx) => ({
+                id: tx.id,
+                date: tx.date,
+                description: tx.description,
+                category_name: tx.category_name,
+                category_color: tx.category_color,
+                account_name: tx.account_name,
+                amount_cents: tx.amount_cents,
+                source_label: tx.source === "manual" ? null : SOURCE_LABELS[tx.source],
               }))}
             />
           </Panel>
-          <Panel title="Last 6 months" description="Income and spending">
+          <Panel title={t("Last 6 months")} description={t("Income and spending")}>
             <Bars
-              label="Income and spending, last 6 months"
+              label={t("Income and spending, last 6 months")}
               data={data.history.map((h) => ({
                 label: formatMonth(h.month).slice(0, 3),
                 title: formatMonth(h.month),
-                note: h.income_cents || h.spent_cents ? `Saved ${formatCents(h.income_cents - h.spent_cents)}` : "Nothing recorded",
+                note: h.income_cents || h.spent_cents ? t("Saved {amount}", { amount: formatCents(h.income_cents - h.spent_cents) }) : t("Nothing recorded"),
                 values: [
-                  { name: "Income", cents: h.income_cents, color: "chart-3" },
-                  { name: "Spent", cents: h.spent_cents, color: "chart-1" },
+                  { name: t("Income"), cents: h.income_cents, color: "chart-3" },
+                  { name: t("Spent"), cents: h.spent_cents, color: "chart-1" },
                 ],
               }))}
             />
@@ -220,11 +221,11 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         </div>
       </div>
 
-      <Panel title="Spending this month" description={`${data.spending.length} payments`}>
+      <Panel title={t("Spending this month")} description={tp("{n} payment", "{n} payments", data.spending.length)}>
         {data.spending.length ? (
           <TransactionList items={data.spending} categories={categories} />
         ) : (
-          <EmptyState icon={Plus} title="Nothing spent yet" text="Paid bills, subscriptions, property and car costs and anything you add here show up in this list." />
+          <EmptyState icon={Plus} title={t("Nothing spent yet")} text={t("Paid bills, subscriptions, property and car costs and anything you add here show up in this list.")} />
         )}
       </Panel>
     </Page>

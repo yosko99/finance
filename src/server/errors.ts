@@ -1,6 +1,11 @@
+/**
+ * Internal dependencies
+ */
+import { t } from "@/i18n";
+
 export class UserError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, vars?: Record<string, string | number>) {
+    super(t(message, vars));
     this.name = "UserError";
   }
 }
@@ -10,5 +15,5 @@ export function errorMessage(e: unknown): string {
     return e.message;
   }
   console.error(e);
-  return "Something went wrong. Check the server log.";
+  return t("Something went wrong. Check the server log.");
 }

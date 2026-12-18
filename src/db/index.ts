@@ -9,13 +9,14 @@ import path from "node:path";
 /**
  * Internal dependencies
  */
+import { isLang, type Lang, setLanguageSource, t } from "@/i18n";
 import { migrations } from "./migrations";
 
 export type DB = Database.Database;
 
 type Which = "real" | "demo";
 
-const globalForDb = globalThis as unknown as { financeDbs?: { real?: DB; demo?: DB; demoMode?: boolean } };
+const globalForDb = globalThis as unknown as { financeDbs?: { real?: DB; demo?: DB; demoMode?: boolean; language?: Lang } };
 const conns = (globalForDb.financeDbs ??= {});
 const migrated = new Set<DB>();
 const forced = new AsyncLocalStorage<Which>();
@@ -65,6 +66,7 @@ function connection(which: Which): DB {
   }
   if (!migrated.has(conn)) {
     migrate(conn);
+    conn.function("cat_name", { deterministic: false }, (key: unknown, name: unknown) => categoryName(key as string | null, String(name)));
     migrated.add(conn);
   }
   return conn;
@@ -90,6 +92,47 @@ export function setDemoMode(on: boolean) {
     .prepare("INSERT INTO settings (key, value) VALUES ('demo_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .run(on ? "1" : "0");
   conns.demoMode = on;
+}
+
+export function language(): Lang {
+  if (!demoSupported()) {
+    return "en";
+  }
+  if (conns.language === undefined) {
+    const row = connection("real").prepare("SELECT value FROM settings WHERE key = 'language'").get() as { value: string } | undefined;
+    conns.language = isLang(row?.value) ? row.value : "en";
+  }
+  return conns.language;
+}
+
+export function setLanguage(lang: Lang) {
+  connection("real")
+    .prepare("INSERT INTO settings (key, value) VALUES ('language', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .run(lang);
+  conns.language = lang;
+}
+
+setLanguageSource(language);
+
+const BUILT_IN_CATEGORIES: Record<string, string> = {
+  salary: "Salary",
+  other_income: "Other income",
+  groceries: "Groceries",
+  eating_out: "Eating out",
+  home: "Home",
+  utilities: "Utilities",
+  car: "Car",
+  transport: "Transport",
+  subscriptions: "Subscriptions",
+  health: "Health",
+  shopping: "Shopping",
+  fun: "Entertainment",
+  travel: "Travel",
+  other: "Other",
+};
+
+export function categoryName(key: string | null, name: string): string {
+  return key && BUILT_IN_CATEGORIES[key] === name ? t(name) : name;
 }
 
 export function db(): DB {

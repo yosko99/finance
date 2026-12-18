@@ -1,11 +1,16 @@
+/**
+ * Internal dependencies
+ */
+import { intlLocale, labelled } from "@/i18n";
+
 export type Frequency = "once" | "weekly" | "monthly" | "quarterly" | "yearly";
 
-export const FREQUENCIES: { value: Frequency; label: string }[] = [
-  { value: "monthly", label: "Monthly" },
-  { value: "weekly", label: "Weekly" },
-  { value: "quarterly", label: "Every 3 months" },
-  { value: "yearly", label: "Yearly" },
-  { value: "once", label: "Once" },
+export const FREQUENCIES: { value: Frequency; readonly label: string }[] = [
+  labelled("monthly", "Monthly"),
+  labelled("weekly", "Weekly"),
+  labelled("quarterly", "Every 3 months"),
+  labelled("yearly", "Yearly"),
+  labelled("once", "Once"),
 ];
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -139,11 +144,11 @@ export function formatDate(iso: string | null | undefined, opts: Intl.DateTimeFo
   if (!iso) {
     return "—";
   }
-  return parseIso(iso.slice(0, 10)).toLocaleDateString("en-GB", opts);
+  return parseIso(iso.slice(0, 10)).toLocaleDateString(intlLocale(), opts);
 }
 
 export function formatMonth(month: string): string {
-  return parseIso(`${month}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return parseIso(`${month}-01`).toLocaleDateString(intlLocale(), { month: "long", year: "numeric" });
 }
 
 export function frequencyLabel(f: Frequency): string {

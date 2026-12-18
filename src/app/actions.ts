@@ -8,7 +8,8 @@ import { revalidatePath } from "next/cache";
 /**
  * Internal dependencies
  */
-import { setDemoMode } from "@/db";
+import { setDemoMode, setLanguage } from "@/db";
+import { isLang, t, tp } from "@/i18n";
 import { ensureDemoData, resetDemoData } from "@/server/demo";
 import { parseAmountToCents, parseDecimal } from "@/lib/money";
 import { type AccountType, correctBalance, createAccount, deleteAccount, updateAccount } from "@/server/accounts";
@@ -59,10 +60,13 @@ function idOf(fd: FormData, name: string): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-function cents(fd: FormData, name: string, label = "an amount"): number {
+function cents(fd: FormData, name: string, missing: "amount" | "balance" = "amount"): number {
   const c = parseAmountToCents(str(fd, name));
+  if (c === null && missing === "balance") {
+    throw new UserError("Enter the real balance.");
+  }
   if (c === null) {
-    throw new UserError(`Enter ${label}.`);
+    throw new UserError("Enter an amount.");
   }
   return c;
 }
@@ -103,7 +107,7 @@ export async function deleteAccountAction(id: number) {
 }
 
 export async function correctBalanceAction(id: number, fd: FormData) {
-  return run(() => correctBalance(id, cents(fd, "balance", "the real balance"), opt(fd, "date") ?? undefined));
+  return run(() => correctBalance(id, cents(fd, "balance", "balance"), opt(fd, "date") ?? undefined));
 }
 
 export async function addTransactionAction(fd: FormData) {
@@ -111,8 +115,8 @@ export async function addTransactionAction(fd: FormData) {
     const kind = str(fd, "kind");
     if (kind === "transfer") {
       addTransfer({
-        fromId: requireId(fd, "account_id", "Pick the account the money leaves."),
-        toId: requireId(fd, "to_account_id", "Pick the account the money goes to."),
+        fromId: requireId(fd, "account_id", t("Pick the account the money leaves.")),
+        toId: requireId(fd, "to_account_id", t("Pick the account the money goes to.")),
         amountCents: cents(fd, "amount"),
         date: str(fd, "date"),
         description: str(fd, "description"),
@@ -120,7 +124,7 @@ export async function addTransactionAction(fd: FormData) {
       return;
     }
     addTransaction({
-      accountId: requireId(fd, "account_id", "Pick an account."),
+      accountId: requireId(fd, "account_id", t("Pick an account.")),
       date: str(fd, "date"),
       amountCents: cents(fd, "amount"),
       description: str(fd, "description"),
@@ -142,7 +146,7 @@ function recurringInput(fd: FormData): RecurringInput {
   return {
     name: str(fd, "name"),
     amountCents: cents(fd, "amount"),
-    accountId: requireId(fd, "account_id", "Pick an account."),
+    accountId: requireId(fd, "account_id", t("Pick an account.")),
     categoryId: idOf(fd, "category_id"),
     frequency: (str(fd, "frequency") || "monthly") as Frequency,
     startDate: str(fd, "start_date"),
@@ -186,7 +190,7 @@ export async function undoBillAction(billId: number, dueDate: string) {
 export async function runRecurringAction() {
   return run(() => {
     const n = postDueRecurring();
-    return n ? `Added ${n} entr${n === 1 ? "y" : "ies"}.` : "Nothing was due.";
+    return n ? tp("Added {n} entry.", "Added {n} entries.", n) : t("Nothing was due.");
   });
 }
 
@@ -254,7 +258,7 @@ function optInt(fd: FormData, name: string, label: string): number | null {
   }
   const n = Number(raw);
   if (!Number.isInteger(n)) {
-    throw new UserError(`${label} must be a whole number.`);
+    throw new UserError("{field} must be a whole number.", { field: label });
   }
   return n;
 }
@@ -265,8 +269,8 @@ export async function saveReminderAction(owner: Owner, ownerId: number, id: numb
       kind: str(fd, "kind"),
       title: opt(fd, "title"),
       dueDate: str(fd, "due_date"),
-      everyMonths: optInt(fd, "every_months", "Repeat every"),
-      remindDaysBefore: optInt(fd, "remind_days_before", "Remind me") ?? 14,
+      everyMonths: optInt(fd, "every_months", t("Repeat every")),
+      remindDaysBefore: optInt(fd, "remind_days_before", t("Remind me")) ?? 14,
       amountCents: optCents(fd, "amount"),
       note: opt(fd, "note"),
     });
@@ -283,10 +287,10 @@ export async function completeReminderAction(id: number, fd: FormData) {
       date: str(fd, "date"),
       amountCents: optCents(fd, "amount"),
       accountId: idOf(fd, "account_id"),
-      mileage: optInt(fd, "mileage", "Odometer"),
+      mileage: optInt(fd, "mileage", t("Odometer")),
       note: opt(fd, "note"),
     });
-    return res.next_due ? `Done. Next one is due ${formatDate(res.next_due)}.` : "Done.";
+    return res.next_due ? t("Done. Next one is due {date}.", { date: formatDate(res.next_due) }) : t("Done.");
   });
 }
 
@@ -322,12 +326,15 @@ function purchaseInput(fd: FormData): PurchaseInput {
   }
   const mode = str(fd, "price_mode");
   const priceRaw = parseDecimal(str(fd, "price"));
+  if (priceRaw === null && mode === "total") {
+    throw new UserError("Enter what you paid in total.");
+  }
   if (priceRaw === null) {
-    throw new UserError(mode === "total" ? "Enter what you paid in total." : "Enter the price per unit.");
+    throw new UserError("Enter the price per unit.");
   }
   const fee = optCents(fd, "fee") ?? 0;
   return {
-    assetId: requireId(fd, "asset_id", "Pick the asset."),
+    assetId: requireId(fd, "asset_id", t("Pick the asset.")),
     date: str(fd, "date"),
     quantity,
     unitPriceEur: mode === "total" ? (priceRaw - fee / 100) / quantity : priceRaw,
@@ -375,13 +382,23 @@ export async function setDemoModeAction(on: boolean) {
       ensureDemoData();
     }
     setDemoMode(on);
-    return on ? "Showing demo data. Your own data is untouched." : "Back to your own data.";
+    return on ? t("Showing demo data. Your own data is untouched.") : t("Back to your own data.");
   });
 }
 
 export async function resetDemoAction() {
   return run(() => {
     resetDemoData();
-    return "Demo data rebuilt.";
+    return t("Demo data rebuilt.");
+  });
+}
+
+export async function setLanguageAction(lang: string) {
+  return run(() => {
+    if (!isLang(lang)) {
+      throw new UserError("Pick a language.");
+    }
+    setLanguage(lang);
+    return t("Language changed.");
   });
 }

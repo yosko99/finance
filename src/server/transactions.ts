@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
  * Internal dependencies
  */
 import { db } from "@/db";
+import { t } from "@/i18n";
 import { isIsoDate } from "@/lib/dates";
 import { requireAccount } from "./accounts";
 import { checkCategory } from "./categories";
@@ -14,16 +15,34 @@ import { UserError } from "./errors";
 
 export type TxSource = "manual" | "income" | "bill" | "subscription" | "purchase" | "property" | "car" | "transfer" | "adjustment";
 
-export const SOURCE_LABELS: Record<TxSource, string> = {
-  manual: "Manual",
-  income: "Income",
-  bill: "Bill",
-  subscription: "Subscription",
-  purchase: "Investment",
-  property: "Property",
-  car: "Car",
-  transfer: "Transfer",
-  adjustment: "Correction",
+export const SOURCE_LABELS: Readonly<Record<TxSource, string>> = {
+  get manual() {
+    return t("Manual");
+  },
+  get income() {
+    return t("Income");
+  },
+  get bill() {
+    return t("Bill");
+  },
+  get subscription() {
+    return t("Subscription");
+  },
+  get purchase() {
+    return t("Investment");
+  },
+  get property() {
+    return t("Property");
+  },
+  get car() {
+    return t("Car");
+  },
+  get transfer() {
+    return t("Transfer");
+  },
+  get adjustment() {
+    return t("Correction");
+  },
 };
 
 export type Transaction = {
@@ -61,7 +80,7 @@ export function listTransactions(filter: { accountId?: number; from?: string; to
   return db()
     .prepare(
       `SELECT t.id, t.account_id, a.name AS account_name, t.date, t.amount_cents, t.description, t.category_id,
-              c.name AS category_name, c.color AS category_color, t.source
+              cat_name(c.key, c.name) AS category_name, c.color AS category_color, t.source
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id
@@ -133,16 +152,27 @@ function getTx(id: number) {
   return tx;
 }
 
-const OWNED_ELSEWHERE: Partial<Record<TxSource, string>> = {
-  purchase: "This came from a purchase. Change or delete it on the Portfolio page.",
-  property: "This came from a property cost. Change or delete it on the Property page.",
-  car: "This came from a car cost. Change or delete it on the Car page.",
-};
+function ownedElsewhere(source: TxSource): UserError | null {
+  if (source === "purchase") {
+    return new UserError("This came from a purchase. Change or delete it on the Portfolio page.");
+  }
+  if (source === "property") {
+    return new UserError("This came from a property cost. Change or delete it on the Property page.");
+  }
+  if (source === "car") {
+    return new UserError("This came from a car cost. Change or delete it on the Car page.");
+  }
+  return null;
+}
 
 export function updateTransaction(id: number, input: { date: string; amountCents: number; description: string; categoryId: number | null }) {
   const tx = getTx(id);
-  if (OWNED_ELSEWHERE[tx.source] || tx.source === "transfer") {
-    throw new UserError(OWNED_ELSEWHERE[tx.source] ?? "Delete the transfer and add it again.");
+  const elsewhere = ownedElsewhere(tx.source);
+  if (elsewhere) {
+    throw elsewhere;
+  }
+  if (tx.source === "transfer") {
+    throw new UserError("Delete the transfer and add it again.");
   }
   if (!isIsoDate(input.date)) {
     throw new UserError("Pick a date.");
@@ -158,9 +188,9 @@ export function updateTransaction(id: number, input: { date: string; amountCents
 
 export function deleteTransaction(id: number) {
   const tx = getTx(id);
-  const elsewhere = OWNED_ELSEWHERE[tx.source];
+  const elsewhere = ownedElsewhere(tx.source);
   if (elsewhere) {
-    throw new UserError(elsewhere);
+    throw elsewhere;
   }
   db().transaction(() => {
     if (tx.source === "bill") {

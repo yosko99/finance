@@ -12,6 +12,7 @@ import { Dot, Money } from "@/components/kit";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { useHideMoney } from "@/components/client/hide-money";
+import { t, tp } from "@/i18n";
 import { daysInMonth, formatDate, parseIso } from "@/lib/dates";
 import { MASK } from "@/lib/hide-money";
 import { formatCents } from "@/lib/money";
@@ -91,13 +92,13 @@ export function SpendingCalendar({ month, daily, items }: { month: string; daily
   const thresholds = [q(0.25), q(0.5), q(0.75)];
   const level = (c: number) => (c <= 0 ? 0 : c <= thresholds[0] ? 1 : c <= thresholds[1] ? 2 : c <= thresholds[2] ? 3 : 4);
   const cells = [...Array.from({ length: firstWeekday }, () => null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)];
-  const dayItems = open ? items.filter((t) => t.date === open) : [];
-  const dayTotal = dayItems.reduce((s, t) => s - t.amount_cents, 0);
+  const dayItems = open ? items.filter((item) => item.date === open) : [];
+  const dayTotal = dayItems.reduce((s, item) => s - item.amount_cents, 0);
 
   return (
     <div>
       <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] text-muted-foreground">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+        {[t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")].map((d) => (
           <span key={d}>{d}</span>
         ))}
       </div>
@@ -117,7 +118,7 @@ export function SpendingCalendar({ month, daily, items }: { month: string; daily
           );
           if (!d) {
             return (
-              <div key={date} className="flex aspect-square min-h-8 flex-col justify-between rounded-sm p-1 text-left text-[11px] sm:p-1.5" style={style} title={`${formatDate(date)}: nothing spent`}>
+              <div key={date} className="flex aspect-square min-h-8 flex-col justify-between rounded-sm p-1 text-left text-[11px] sm:p-1.5" style={style} title={t("{date}: nothing spent", { date: formatDate(date) })}>
                 {content}
               </div>
             );
@@ -129,7 +130,7 @@ export function SpendingCalendar({ month, daily, items }: { month: string; daily
               onClick={() => setOpen(date)}
               className="flex aspect-square min-h-8 cursor-pointer flex-col justify-between rounded-sm p-1 text-left text-[11px] outline-none transition-shadow hover:ring-2 hover:ring-foreground/30 focus-visible:ring-2 focus-visible:ring-ring sm:p-1.5"
               style={style}
-              aria-label={`${formatDate(date)}: ${hidden ? MASK : formatCents(d.spent_cents)} in ${d.n} payment${d.n === 1 ? "" : "s"}`}
+              aria-label={tp("{date}: {amount} in {n} payment", "{date}: {amount} in {n} payments", d.n, { date: formatDate(date), amount: hidden ? MASK : formatCents(d.spent_cents) })}
             >
               {content}
             </button>
@@ -148,27 +149,27 @@ export function SpendingCalendar({ month, daily, items }: { month: string; daily
         <DialogContent>
           <DialogHeader
             title={open ? formatDate(open, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""}
-            description={`${hidden ? MASK : formatCents(dayTotal)} spent in ${dayItems.length} payment${dayItems.length === 1 ? "" : "s"}`}
+            description={tp("{amount} spent in {n} payment", "{amount} spent in {n} payments", dayItems.length, { amount: hidden ? MASK : formatCents(dayTotal) })}
           />
           <ul className="divide-y divide-border">
-            {dayItems.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 py-2.5">
+            {dayItems.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{t.description || t.source_label || "Payment"}</p>
+                  <p className="truncate text-sm font-medium">{item.description || item.source_label || t("Payment")}</p>
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                    {t.category_name ? (
+                    {item.category_name ? (
                       <span className="inline-flex items-center gap-1">
-                        <Dot color={t.category_color} />
-                        {t.category_name}
+                        <Dot color={item.category_color} />
+                        {item.category_name}
                       </span>
                     ) : (
-                      <span>No category</span>
+                      <span>{t("No category")}</span>
                     )}
-                    <span>{t.account_name}</span>
-                    {t.source_label ? <Badge className="py-0 text-[11px]">{t.source_label}</Badge> : null}
+                    <span>{item.account_name}</span>
+                    {item.source_label ? <Badge className="py-0 text-[11px]">{item.source_label}</Badge> : null}
                   </p>
                 </div>
-                <Money cents={t.amount_cents} className="text-sm" />
+                <Money cents={item.amount_cents} className="text-sm" />
               </li>
             ))}
           </ul>

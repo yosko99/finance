@@ -11,29 +11,29 @@ import { usePathname } from "next/navigation";
  * Internal dependencies
  */
 import { HideMoneyToggle } from "@/components/client/hide-money";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-
-const links = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/accounts", label: "Accounts", icon: Wallet },
-  { href: "/plan", label: "Income & bills", icon: CreditCard },
-  { href: "/subscriptions", label: "Subscriptions", icon: Repeat },
-  { href: "/budget", label: "Budget", icon: PiggyBank },
-  { href: "/portfolio", label: "Portfolio", icon: BarChart3 },
-  { href: "/property", label: "Property", icon: Home },
-  { href: "/car", label: "Car", icon: Car },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
 
 export function Nav() {
   const pathname = usePathname();
+  const links = [
+    { href: "/", label: t("Dashboard"), icon: LayoutDashboard },
+    { href: "/accounts", label: t("Accounts"), icon: Wallet },
+    { href: "/plan", label: t("Income & bills"), icon: CreditCard },
+    { href: "/subscriptions", label: t("Subscriptions"), icon: Repeat },
+    { href: "/budget", label: t("Budget"), icon: PiggyBank },
+    { href: "/portfolio", label: t("Portfolio"), icon: BarChart3 },
+    { href: "/property", label: t("Property"), icon: Home },
+    { href: "/car", label: t("Car"), icon: Car },
+    { href: "/settings", label: t("Settings"), icon: Settings },
+  ];
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   return (
     <>
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-card px-3 py-5 lg:flex">
         <Link href="/" className="mb-6 flex items-center gap-2 px-3">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-sm bg-primary text-sm font-bold text-primary-foreground">F</span>
-          <span className="text-[17px] font-semibold tracking-tight">Finance</span>
+          <span className="text-[17px] font-semibold tracking-tight">{t("Finance")}</span>
         </Link>
         <nav className="grid gap-0.5">
           {links.map((l) => (

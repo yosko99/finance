@@ -7,10 +7,11 @@ import path from "node:path";
 /**
  * Internal dependencies
  */
-import { resetDemoAction, runRecurringAction, setDemoModeAction, updatePricesAction } from "@/app/actions";
+import { resetDemoAction, runRecurringAction, setDemoModeAction, setLanguageAction, updatePricesAction } from "@/app/actions";
 import { ActionButton } from "@/components/client/forms";
 import { Page, Panel } from "@/components/kit";
-import { dbPath, demoDbPath, demoModeOn, withRealDb } from "@/db";
+import { dbPath, demoDbPath, demoModeOn, language, withRealDb } from "@/db";
+import { intlLocale, LANGUAGES, t } from "@/i18n";
 import { formatDate } from "@/lib/dates";
 import { lastRun, marketstackUsage } from "@/server/prices";
 
@@ -38,82 +39,101 @@ export default function SettingsPage() {
   const desktopConfig = JSON.stringify({ mcpServers: { finance: { command: tsx, args: ["--tsconfig", tsconfig, mcpScript] } } }, null, 2);
 
   return (
-    <Page title="Settings" subtitle="Keys, scheduled jobs and connecting AI apps.">
-      <Panel title="Price sources" description="Keys live in .env.local in the project folder. Restart the app after changing them.">
+    <Page title={t("Settings")} subtitle={t("Keys, scheduled jobs and connecting AI apps.")}>
+      <Panel title={t("Language")} description={t("Used for the app's text, numbers and dates.")}>
+        <div className="flex flex-wrap gap-2">
+          {LANGUAGES.map((l) => (
+            <ActionButton key={l.code} action={setLanguageAction.bind(null, l.code)} variant={l.code === language() ? "default" : "outline"}>
+              {l.name}
+            </ActionButton>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title={t("Price sources")} description={t("Keys live in .env.local in the project folder. Restart the app after changing them.")}>
         <div className="grid gap-3">
           <Status ok={!!process.env.MARKETSTACK_KEY}>
-            Marketstack {process.env.MARKETSTACK_KEY ? "key is set" : "key is missing: add MARKETSTACK_KEY=… to .env.local"}. Used this month: {usage.used} of {usage.limit} requests (one per exchange per trading day).
+            {process.env.MARKETSTACK_KEY ? t("Marketstack key is set.") : t("Marketstack key is missing: add MARKETSTACK_KEY=… to .env.local.")}{" "}
+            {t("Used this month: {used} of {limit} requests (one per exchange per trading day).", { used: usage.used, limit: usage.limit })}
           </Status>
-          <Status ok>CoinGecko works without a key{process.env.COINGECKO_KEY ? " (demo key set)" : ""}. Exchange rates come from Frankfurter (ECB).</Status>
+          <Status ok>
+            {process.env.COINGECKO_KEY ? t("CoinGecko works without a key (demo key set).") : t("CoinGecko works without a key.")} {t("Exchange rates come from Frankfurter (ECB).")}
+          </Status>
           <div className="mt-2 grid gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
-            <p>ETF prices: {stocks ? `${formatDate(stocks.at)} ${new Date(stocks.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · ${stocks.message}` : "not run yet"}</p>
-            <p>Crypto prices: {crypto ? `${formatDate(crypto.at)} ${new Date(crypto.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · ${crypto.message}` : "not run yet"}</p>
+            <p>
+              {t("ETF prices:")} {stocks ? `${formatDate(stocks.at)} ${new Date(stocks.at).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" })} · ${stocks.message}` : t("not run yet")}
+            </p>
+            <p>
+              {t("Crypto prices:")} {crypto ? `${formatDate(crypto.at)} ${new Date(crypto.at).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" })} · ${crypto.message}` : t("not run yet")}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <ActionButton action={updatePricesAction.bind(null, "marketstack")} confirm="Fetch ETF/stock prices now? Uses 1 Marketstack request per exchange.">
-              <RefreshCw /> Update ETF prices
+            <ActionButton action={updatePricesAction.bind(null, "marketstack")} confirm={t("Fetch ETF/stock prices now? Uses 1 Marketstack request per exchange.")}>
+              <RefreshCw /> {t("Update ETF prices")}
             </ActionButton>
             <ActionButton action={updatePricesAction.bind(null, "crypto")}>
-              <RefreshCw /> Update crypto prices
+              <RefreshCw /> {t("Update crypto prices")}
             </ActionButton>
           </div>
         </div>
       </Panel>
 
-      <Panel title="Scheduled jobs" description="They run while the app is running. Anything missed is caught up when it starts again.">
+      <Panel title={t("Scheduled jobs")} description={t("They run while the app is running. Anything missed is caught up when it starts again.")}>
         <ul className="grid gap-2 text-sm">
-          <li>Income and subscriptions: every hour and just after midnight</li>
-          <li>ETF and stock prices: 23:30, Monday to Friday</li>
-          <li>Crypto and metal prices: 23:50 every day, then a portfolio snapshot</li>
+          <li>{t("Income and subscriptions: every hour and just after midnight")}</li>
+          <li>{t("ETF and stock prices: 23:30, Monday to Friday")}</li>
+          <li>{t("Crypto and metal prices: 23:50 every day, then a portfolio snapshot")}</li>
         </ul>
         <div className="mt-4">
           <ActionButton action={runRecurringAction}>
-            <Play /> Add due income &amp; subscriptions now
+            <Play /> {t("Add due income & subscriptions now")}
           </ActionButton>
         </div>
       </Panel>
 
-      <Panel title="Connect to AI apps (MCP)" description="Claude Desktop, Claude Code, Cursor or Codex can read your data and add entries. Nothing is ever deleted through MCP.">
+      <Panel title={t("Connect to AI apps (MCP)")} description={t("Claude Desktop, Claude Code, Cursor or Codex can read your data and add entries. Nothing is ever deleted through MCP.")}>
         <div className="grid gap-4">
           <div className="grid gap-2">
             <p className="text-sm font-medium">Claude Code</p>
             <Code>{`claude mcp add finance -- ${tsx} --tsconfig ${tsconfig} ${mcpScript}`}</Code>
           </div>
           <div className="grid gap-2">
-            <p className="text-sm font-medium">Claude Desktop / Cursor (mcpServers in the config file)</p>
+            <p className="text-sm font-medium">{t("Claude Desktop / Cursor (mcpServers in the config file)")}</p>
             <Code>{desktopConfig}</Code>
           </div>
-          <p className="text-xs text-muted-foreground">Set FINANCE_MCP_READONLY=1 in the env of that config to allow reading only.</p>
+          <p className="text-xs text-muted-foreground">{t("Set FINANCE_MCP_READONLY=1 in the env of that config to allow reading only.")}</p>
         </div>
       </Panel>
 
-      <Panel title="Demo data" description="Made-up accounts, spending, a flat, a car and a portfolio, kept in a separate file. Your own data is never changed.">
+      <Panel title={t("Demo data")} description={t("Made-up accounts, spending, a flat, a car and a portfolio, kept in a separate file. Your own data is never changed.")}>
         <div className="flex flex-wrap items-center gap-2">
           {demo ? (
             <ActionButton action={setDemoModeAction.bind(null, false)} variant="default">
-              Back to my data
+              {t("Back to my data")}
             </ActionButton>
           ) : (
             <ActionButton action={setDemoModeAction.bind(null, true)}>
-              <FlaskConical /> Use demo data
+              <FlaskConical /> {t("Use demo data")}
             </ActionButton>
           )}
           {demo ? (
-            <ActionButton action={resetDemoAction} confirm="Rebuild the demo data from scratch? Anything you added to it is removed.">
-              <RotateCcw /> Rebuild demo data
+            <ActionButton action={resetDemoAction} confirm={t("Rebuild the demo data from scratch? Anything you added to it is removed.")}>
+              <RotateCcw /> {t("Rebuild demo data")}
             </ActionButton>
           ) : null}
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          {demo ? "You are looking at demo data. Anything you add goes into the demo file. Prices are never fetched for it; scheduled price updates keep using your own data." : "Switch any time. AI apps connected through MCP always see your own data."}
+          {demo
+            ? t("You are looking at demo data. Anything you add goes into the demo file. Prices are never fetched for it; scheduled price updates keep using your own data.")
+            : t("Switch any time. AI apps connected through MCP always see your own data.")}
         </p>
       </Panel>
 
-      <Panel title="Data">
+      <Panel title={t("Data")}>
         <p className="text-sm">
-          Everything is stored in one SQLite file: <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{dbPath()}</code>
+          {t("Everything is stored in one SQLite file:")} <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{dbPath()}</code>
         </p>
-        <p className="mt-1 text-sm text-muted-foreground">Back it up by copying that file while the app is stopped. Demo data lives in {demoDbPath()} and can be deleted any time.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("Back it up by copying that file while the app is stopped. Demo data lives in {path} and can be deleted any time.", { path: demoDbPath() })}</p>
       </Panel>
     </Page>
   );

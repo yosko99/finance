@@ -1,0 +1,28 @@
+const common: Record<string, string> = {
+  "Something went wrong. Check the server log.": "Нещо се обърка. Вижте журнала на сървъра.",
+  "Language": "Език",
+  "Used for the app's text, numbers and dates.": "За текстовете, числата и датите в приложението.",
+  "Pick a language.": "Изберете език.",
+  "Language changed.": "Езикът е сменен.",
+  "Salary": "Заплата",
+  "Other income": "Други приходи",
+  "Groceries": "Храна и супермаркет",
+  "Eating out": "Заведения",
+  "Home": "Дом",
+  "Utilities": "Сметки за ток, вода и др.",
+  "Car": "Кола",
+  "Transport": "Транспорт",
+  "Subscriptions": "Абонаменти",
+  "Health": "Здраве",
+  "Shopping": "Пазаруване",
+  "Entertainment": "Забавления",
+  "Travel": "Пътувания",
+  "Other": "Друго",
+  "Monthly": "Месечно",
+  "Weekly": "Седмично",
+  "Every 3 months": "На всеки 3 месеца",
+  "Yearly": "Годишно",
+  "Once": "Еднократно",
+};
+
+export default common;

@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 /**
  * Internal dependencies
  */
+import { t } from "@/i18n";
 import { HIDE_MONEY_ATTR, HIDE_MONEY_KEY } from "@/lib/hide-money";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,7 @@ export function useHideMoney(): boolean {
 export function HideMoneyToggle({ variant = "icon", className }: { variant?: "icon" | "row"; className?: string }) {
   const hidden = useHideMoney();
   const Icon = hidden ? EyeOff : Eye;
-  const label = hidden ? "Show amounts" : "Hide amounts";
+  const label = hidden ? t("Show amounts") : t("Hide amounts");
   if (variant === "row") {
     return (
       <button

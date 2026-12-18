@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { db, getSetting, isDemoData, setSetting } from "@/db";
+import { t } from "@/i18n";
 import { addDays, currentMonth, parseIso, today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { applyPrice, type Asset, snapshotPortfolio } from "./portfolio";
@@ -41,7 +42,7 @@ async function eurRates(): Promise<Record<string, number>> {
   }
   const { status, body } = await getJson("https://api.frankfurter.dev/v1/latest?base=EUR");
   if (status !== 200 || typeof body !== "object" || !body || !("rates" in body)) {
-    throw new Error(`Exchange rates unavailable (HTTP ${status})`);
+    throw new Error(t("Exchange rates unavailable (HTTP {status})", { status }));
   }
   const rates = { EUR: 1, ...(body as { rates: Record<string, number> }).rates };
   setSetting("fx:eur", JSON.stringify({ date: today(), rates }));
@@ -61,7 +62,7 @@ async function toEur(price: number, currency: string): Promise<number> {
   const rates = await eurRates();
   const rate = rates[cur];
   if (!rate) {
-    throw new Error(`No exchange rate for ${cur}`);
+    throw new Error(t("No exchange rate for {currency}", { currency: cur }));
   }
   return value / rate;
 }
@@ -70,15 +71,13 @@ function assetsBySource(source: Asset["price_source"]): Asset[] {
   return db().prepare("SELECT * FROM assets WHERE archived = 0 AND price_source = ?").all(source) as Asset[];
 }
 
-const DEMO_MESSAGE = "Demo data: prices are made up, nothing is fetched.";
-
 export async function updateCryptoPrices(): Promise<JobLog> {
   if (isDemoData()) {
-    return log("crypto", true, DEMO_MESSAGE);
+    return log("crypto", true, t("Demo data: prices are made up, nothing is fetched."));
   }
   const assets = assetsBySource("coingecko").filter((a) => a.coingecko_id);
   if (!assets.length) {
-    return log("crypto", true, "No coins to update.");
+    return log("crypto", true, t("No coins to update."));
   }
   try {
     const ids = [...new Set(assets.map((a) => a.coingecko_id))].join(",");
@@ -88,7 +87,7 @@ export async function updateCryptoPrices(): Promise<JobLog> {
       key ? { "x-cg-demo-api-key": key } : {},
     );
     if (status !== 200 || typeof body !== "object" || !body) {
-      throw new Error(`CoinGecko answered HTTP ${status}`);
+      throw new Error(t("CoinGecko answered HTTP {status}", { status }));
     }
     const prices = body as Record<string, { eur?: number }>;
     const date = today();
@@ -101,7 +100,7 @@ export async function updateCryptoPrices(): Promise<JobLog> {
       }
     }
     snapshotPortfolio(date);
-    return log("crypto", true, `Updated ${updated} of ${assets.length} coins.`);
+    return log("crypto", true, t("Updated {n} of {total} coins.", { n: updated, total: assets.length }));
   } catch (e) {
     return log("crypto", false, e instanceof Error ? e.message : String(e));
   }
@@ -131,15 +130,15 @@ function marketstackError(body: unknown): string | null {
 
 export async function updateMarketstackPrices(): Promise<JobLog> {
   if (isDemoData()) {
-    return log("marketstack", true, DEMO_MESSAGE);
+    return log("marketstack", true, t("Demo data: prices are made up, nothing is fetched."));
   }
   const key = process.env.MARKETSTACK_KEY?.trim();
   const assets = assetsBySource("marketstack").filter((a) => a.symbol);
   if (!assets.length) {
-    return log("marketstack", true, "No ETFs or stocks to update.");
+    return log("marketstack", true, t("No ETFs or stocks to update."));
   }
   if (!key) {
-    return log("marketstack", false, "MARKETSTACK_KEY is not set in .env.local.");
+    return log("marketstack", false, t("MARKETSTACK_KEY is not set in .env.local."));
   }
   setSetting("marketstack:last_attempt", today());
   const groups = new Map<string, Asset[]>();
@@ -153,7 +152,7 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
     for (const [exchange, list] of groups) {
       const usage = marketstackUsage();
       if (usage.used >= usage.limit) {
-        notes.push(`Monthly limit of ${usage.limit} requests reached.`);
+        notes.push(t("Monthly limit of {limit} requests reached.", { limit: usage.limit }));
         break;
       }
       const params = new URLSearchParams({ access_key: key, symbols: list.map((a) => a.symbol).join(",") });
@@ -166,7 +165,11 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
       if (status !== 200 || err) {
         if (err && /valid symbol/i.test(err)) {
           const symbols = list.map((a) => a.symbol).join(", ");
-          throw new Error(`Marketstack doesn't know ${symbols}${exchange ? ` on ${exchange}` : ""}. Listings outside the US need a suffix, e.g. ISDU.L for London.`);
+          throw new Error(
+            exchange
+              ? t("Marketstack doesn't know {symbols} on {exchange}. Listings outside the US need a suffix, e.g. ISDU.L for London.", { symbols, exchange })
+              : t("Marketstack doesn't know {symbols}. Listings outside the US need a suffix, e.g. ISDU.L for London.", { symbols }),
+          );
         }
         throw new Error(`Marketstack: ${err ?? `HTTP ${status}`}`);
       }
@@ -174,7 +177,7 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
       for (const a of list) {
         const bar = bars.find((b) => b.symbol?.toUpperCase() === a.symbol?.toUpperCase());
         if (!bar) {
-          notes.push(`${a.symbol}${exchange ? ` on ${exchange}` : ""} not found`);
+          notes.push(exchange ? t("{symbol} on {exchange} not found", { symbol: a.symbol ?? "", exchange }) : t("{symbol} not found", { symbol: a.symbol ?? "" }));
           continue;
         }
         const currency = bar.price_currency || a.price_currency || "EUR";
@@ -184,7 +187,7 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
       }
     }
     snapshotPortfolio(today());
-    return log("marketstack", updated > 0 || !notes.length, [`Updated ${updated} of ${assets.length} ETFs/stocks.`, ...notes].join(" "));
+    return log("marketstack", updated > 0 || !notes.length, [t("Updated {n} of {total} ETFs/stocks.", { n: updated, total: assets.length }), ...notes].join(" "));
   } catch (e) {
     return log("marketstack", false, e instanceof Error ? e.message : String(e));
   }
@@ -202,15 +205,15 @@ export async function catchUpPrices() {
   if (isDemoData()) {
     return;
   }
-  const t = today();
+  const day = today();
   const crypto = assetsBySource("coingecko");
-  if (crypto.some((a) => !a.price_date || a.price_date < t)) {
+  if (crypto.some((a) => !a.price_date || a.price_date < day)) {
     await updateCryptoPrices();
   }
   const stocks = assetsBySource("marketstack");
-  const expected = previousWeekday(t);
+  const expected = previousWeekday(day);
   const stale = stocks.some((a) => !a.price_date || a.price_date < expected);
-  if (stale && process.env.MARKETSTACK_KEY && getSetting("marketstack:last_attempt") !== t) {
+  if (stale && process.env.MARKETSTACK_KEY && getSetting("marketstack:last_attempt") !== day) {
     await updateMarketstackPrices();
   }
 }

@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { db } from "@/db";
+import { t } from "@/i18n";
 import { addDays, currentMonth, today } from "@/lib/dates";
 import { type Account, type AccountType, listAccounts } from "./accounts";
 import { monthTotals } from "./budget";
@@ -11,16 +12,16 @@ import { dueReminders } from "./reminders";
 import { listTransactions } from "./transactions";
 
 export function overview() {
-  const t = today();
+  const now = today();
   const accounts = listAccounts();
   const cash = accounts.reduce((s, a) => s + a.balance_cents, 0);
   const list = holdings();
   const portfolio = portfolioTotals(list);
   const history = netWorthHistory(cash + portfolio.value_cents);
-  const monthAgo = history.find((h) => h.date >= addDays(t, -30));
-  const change30 = monthAgo && monthAgo.date <= addDays(t, -30) ? cash + portfolio.value_cents - monthAgo.cents : null;
-  const horizon = addDays(t, 14);
-  const bills = billOccurrences({ from: addDays(t, -365), to: horizon }).filter((b) => b.status === "overdue" || b.status === "due" || b.status === "upcoming");
+  const monthAgo = history.find((h) => h.date >= addDays(now, -30));
+  const change30 = monthAgo && monthAgo.date <= addDays(now, -30) ? cash + portfolio.value_cents - monthAgo.cents : null;
+  const horizon = addDays(now, 14);
+  const bills = billOccurrences({ from: addDays(now, -365), to: horizon }).filter((b) => b.status === "overdue" || b.status === "due" || b.status === "upcoming");
   const auto = listRecurring()
     .filter((r) => r.kind !== "bill" && r.next_date && r.next_date <= horizon)
     .sort((a, b) => (a.next_date as string).localeCompare(b.next_date as string));
@@ -46,18 +47,18 @@ export function overview() {
 export type NetWorthPoint = { date: string; cents: number };
 
 export function netWorthHistory(currentCents: number, maxDays = 365): NetWorthPoint[] {
-  const t = today();
+  const now = today();
   const opening = (db().prepare("SELECT coalesce(sum(opening_balance_cents), 0) AS c FROM accounts WHERE archived = 0").get() as { c: number }).c;
   const cashByDay = db()
     .prepare("SELECT t.date, sum(t.amount_cents) AS cents FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.archived = 0 AND t.date <= ? GROUP BY t.date ORDER BY t.date")
-    .all(t) as { date: string; cents: number }[];
-  const boughtByDay = db().prepare("SELECT date, sum(total_cents) AS cents FROM purchases WHERE date <= ? GROUP BY date ORDER BY date").all(t) as { date: string; cents: number }[];
-  const snapshots = db().prepare("SELECT date, value_cents FROM portfolio_snapshots WHERE date < ? ORDER BY date").all(t) as { date: string; value_cents: number }[];
+    .all(now) as { date: string; cents: number }[];
+  const boughtByDay = db().prepare("SELECT date, sum(total_cents) AS cents FROM purchases WHERE date <= ? GROUP BY date ORDER BY date").all(now) as { date: string; cents: number }[];
+  const snapshots = db().prepare("SELECT date, value_cents FROM portfolio_snapshots WHERE date < ? ORDER BY date").all(now) as { date: string; value_cents: number }[];
   const firstDate = [cashByDay[0]?.date, boughtByDay[0]?.date].filter(Boolean).sort()[0];
   if (!firstDate) {
     return [];
   }
-  const earliest = addDays(t, -maxDays);
+  const earliest = addDays(now, -maxDays);
   let cash = opening;
   let bought = 0;
   let snapshot: { value: number; boughtAt: number } | null = null;
@@ -65,7 +66,7 @@ export function netWorthHistory(currentCents: number, maxDays = 365): NetWorthPo
   let bi = 0;
   let si = 0;
   const points: NetWorthPoint[] = [];
-  for (let d = addDays(firstDate, -1); d < t; d = addDays(d, 1)) {
+  for (let d = addDays(firstDate, -1); d < now; d = addDays(d, 1)) {
     while (ci < cashByDay.length && cashByDay[ci].date <= d) {
       cash += cashByDay[ci].cents;
       ci++;
@@ -83,25 +84,25 @@ export function netWorthHistory(currentCents: number, maxDays = 365): NetWorthPo
       points.push({ date: d, cents: cash + invested });
     }
   }
-  points.push({ date: t, cents: currentCents });
+  points.push({ date: now, cents: currentCents });
   return points;
 }
 
 export type BreakdownSlice = { key: string; label: string; cents: number; color: string };
 
-const ACCOUNT_SLICE_LABELS: Record<AccountType, string> = {
-  bank: "Bank accounts",
-  cash: "Cash",
-  savings: "Savings",
-  card: "Credit cards",
-  other: "Other accounts",
-};
 
 export function netWorthBreakdown(accounts: Account[], list: Holding[]): BreakdownSlice[] {
+  const accountLabels: Record<AccountType, string> = {
+    bank: t("Bank accounts"),
+    cash: t("Cash"),
+    savings: t("Savings"),
+    card: t("Credit cards"),
+    other: t("Other accounts"),
+  };
   const groups = new Map<string, { label: string; cents: number }>();
   for (const a of accounts) {
     const key = `account:${a.type}`;
-    const g = groups.get(key) ?? { label: ACCOUNT_SLICE_LABELS[a.type] ?? a.type, cents: 0 };
+    const g = groups.get(key) ?? { label: accountLabels[a.type] ?? a.type, cents: 0 };
     g.cents += a.balance_cents;
     groups.set(key, g);
   }
@@ -109,7 +110,7 @@ export function netWorthBreakdown(accounts: Account[], list: Holding[]): Breakdo
     if (!h.value_cents || h.value_cents <= 0) {
       continue;
     }
-    const metal = h.type === "metal" ? (h.coingecko_id === "pax-gold" ? "Gold" : h.coingecko_id === "kinesis-silver" ? "Silver" : h.name) : null;
+    const metal = h.type === "metal" ? (h.coingecko_id === "pax-gold" ? t("Gold") : h.coingecko_id === "kinesis-silver" ? t("Silver") : h.name) : null;
     const key = metal ? `metal:${metal}` : h.type;
     const label = metal ?? ASSET_TYPES.find((a) => a.value === h.type)?.label ?? h.type;
     const g = groups.get(key) ?? { label, cents: 0 };
@@ -134,7 +135,7 @@ export function cashFlow(days: number, maxExpenseRows = 9): CashFlow {
   const from = addDays(to, -(days - 1));
   const rows = db()
     .prepare(
-      `SELECT CASE WHEN t.amount_cents > 0 THEN 'in' ELSE 'out' END AS dir, c.id, c.name, c.color, sum(abs(t.amount_cents)) AS cents
+      `SELECT CASE WHEN t.amount_cents > 0 THEN 'in' ELSE 'out' END AS dir, c.id, cat_name(c.key, c.name) AS name, c.color, sum(abs(t.amount_cents)) AS cents
        FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.date BETWEEN ? AND ?
          AND ((t.amount_cents > 0 AND t.source NOT IN ('transfer', 'adjustment'))
@@ -142,12 +143,12 @@ export function cashFlow(days: number, maxExpenseRows = 9): CashFlow {
        GROUP BY dir, c.id ORDER BY cents DESC`,
     )
     .all(from, to) as { dir: "in" | "out"; id: number | null; name: string | null; color: string | null; cents: number }[];
-  const node = (r: (typeof rows)[number]): FlowNode => ({ key: `${r.dir}-${r.id ?? "none"}`, label: r.name ?? "Uncategorised", cents: r.cents, color: r.color ?? "chart-8" });
+  const node = (r: (typeof rows)[number]): FlowNode => ({ key: `${r.dir}-${r.id ?? "none"}`, label: r.name ?? t("Uncategorised"), cents: r.cents, color: r.color ?? "chart-8" });
   const income = rows.filter((r) => r.dir === "in").map(node);
   let expenses = rows.filter((r) => r.dir === "out").map(node);
   if (expenses.length > maxExpenseRows) {
     const rest = expenses.slice(maxExpenseRows - 1);
-    expenses = [...expenses.slice(0, maxExpenseRows - 1), { key: "out-rest", label: "Everything else", cents: rest.reduce((s, n) => s + n.cents, 0), color: "chart-8" }];
+    expenses = [...expenses.slice(0, maxExpenseRows - 1), { key: "out-rest", label: t("Everything else"), cents: rest.reduce((s, n) => s + n.cents, 0), color: "chart-8" }];
   }
   const incomeCents = income.reduce((s, n) => s + n.cents, 0);
   const expensesCents = expenses.reduce((s, n) => s + n.cents, 0);

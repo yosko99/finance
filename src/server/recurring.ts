@@ -43,7 +43,7 @@ export type RecurringInput = {
 export function listRecurring(kind?: RecurringKind): Recurring[] {
   const rows = db()
     .prepare(
-      `SELECT r.*, a.name AS account_name, c.name AS category_name,
+      `SELECT r.*, a.name AS account_name, cat_name(c.key, c.name) AS category_name,
               (SELECT max(due_date) FROM recurring_postings p WHERE p.recurring_id = r.id) AS last_posted
        FROM recurring r
        JOIN accounts a ON a.id = r.account_id

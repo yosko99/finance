@@ -10,6 +10,7 @@
     "start": "next start --port 3100",
     "mcp": "tsx --tsconfig tsconfig.json mcp/server.ts",
     "demo:reset": "tsx --tsconfig tsconfig.json scripts/demo-reset.ts",
+    "i18n:check": "tsx --tsconfig tsconfig.json scripts/i18n-check.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

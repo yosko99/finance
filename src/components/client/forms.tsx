@@ -12,10 +12,11 @@ import { type ReactNode, useState, useTransition } from "react";
 import type { ActionResult } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTrigger } from "@/components/ui/dialog";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { toast } from "./toast";
 
-export function FormDialog({ trigger, title, description, action, submitLabel = "Save", children, className, done }: {
+export function FormDialog({ trigger, title, description, action, submitLabel, children, className, done }: {
   trigger: ReactNode;
   title: string;
   description?: string;
@@ -66,11 +67,11 @@ export function FormDialog({ trigger, title, description, action, submitLabel = 
           ) : null}
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? <Loader2 className="animate-spin" /> : null}
-              {submitLabel}
+              {submitLabel ?? t("Save")}
             </Button>
           </div>
         </form>

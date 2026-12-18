@@ -15,7 +15,7 @@ export type Category = {
 };
 
 export function listCategories(kind?: "expense" | "income"): Category[] {
-  const rows = db().prepare("SELECT * FROM categories WHERE archived = 0 ORDER BY kind, name").all() as Category[];
+  const rows = db().prepare("SELECT *, cat_name(key, name) AS name FROM categories WHERE archived = 0 ORDER BY kind, cat_name(key, name)").all() as Category[];
   return kind ? rows.filter((c) => c.kind === kind) : rows;
 }
 

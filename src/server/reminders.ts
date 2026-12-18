@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { db } from "@/db";
+import { t, tp } from "@/i18n";
 import { addMonths, daysBetween, isIsoDate, today } from "@/lib/dates";
 import { addCost, CAR_KINDS, kindLabel, type Owner, PROPERTY_KINDS } from "./costs";
 import { UserError } from "./errors";
@@ -108,8 +109,12 @@ export function saveReminder(id: number | null, owner: Owner, ownerId: number, i
     return id;
   }
   const table = owner === "property" ? "properties" : "vehicles";
-  if (!db().prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(ownerId)) {
-    throw new UserError(owner === "property" ? "That property doesn't exist." : "That car doesn't exist.");
+  const exists = Boolean(db().prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(ownerId));
+  if (!exists && owner === "property") {
+    throw new UserError("That property doesn't exist.");
+  }
+  if (!exists) {
+    throw new UserError("That car doesn't exist.");
   }
   const col = owner === "property" ? "property_id" : "vehicle_id";
   return Number(
@@ -166,14 +171,13 @@ export function completeReminder(id: number, input: { date: string; amountCents:
 
 export function reminderHint(r: Reminder): string {
   if (r.days_left < 0) {
-    return `${-r.days_left} day${r.days_left === -1 ? "" : "s"} overdue`;
+    return tp("{n} day overdue", "{n} days overdue", -r.days_left);
   }
   if (r.days_left === 0) {
-    return "Due today";
+    return t("Due today");
   }
   if (r.days_left === 1) {
-    return "Due tomorrow";
+    return t("Due tomorrow");
   }
-  return `In ${r.days_left} days`;
+  return tp("In {n} day", "In {n} days", r.days_left);
 }
-

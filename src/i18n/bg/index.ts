@@ -1,0 +1,12 @@
+/**
+ * Internal dependencies
+ */
+import accounts from "./accounts";
+import common from "./common";
+import dashboard from "./dashboard";
+import portfolio from "./portfolio";
+import property from "./property";
+
+const bg: Record<string, string> = { ...common, ...dashboard, ...accounts, ...portfolio, ...property };
+
+export default bg;

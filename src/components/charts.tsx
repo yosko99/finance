@@ -1,11 +1,12 @@
 /**
  * Internal dependencies
  */
+import { t } from "@/i18n";
 import { formatDate } from "@/lib/dates";
 
 export function LineChart({ points, height = 180, label }: { points: { date: string; value: number; base?: number }[]; height?: number; label: string }) {
   if (points.length < 2) {
-    return <p className="py-10 text-center text-sm text-muted-foreground">The chart fills in after a couple of daily price updates.</p>;
+    return <p className="py-10 text-center text-sm text-muted-foreground">{t("The chart fills in after a couple of daily price updates.")}</p>;
   }
   const w = 600;
   const h = height;
@@ -30,7 +31,7 @@ export function LineChart({ points, height = 180, label }: { points: { date: str
       </svg>
       <figcaption className="mt-2 flex justify-between text-xs text-muted-foreground">
         <span>{formatDate(first.date)}</span>
-        {base ? <span>Dashed: money put in</span> : null}
+        {base ? <span>{t("Dashed: money put in")}</span> : null}
         <span>{formatDate(last.date)}</span>
       </figcaption>
     </figure>

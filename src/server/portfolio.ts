@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import { db } from "@/db";
+import { labelled } from "@/i18n";
 import { isIsoDate, today } from "@/lib/dates";
 import { formatQuantity } from "@/lib/money";
 import { requireAccount } from "./accounts";
@@ -11,12 +12,12 @@ import { insertTransaction } from "./transactions";
 export type AssetType = "etf" | "stock" | "crypto" | "metal" | "other";
 export type PriceSource = "marketstack" | "coingecko" | "manual";
 
-export const ASSET_TYPES: { value: AssetType; label: string }[] = [
-  { value: "etf", label: "ETF" },
-  { value: "stock", label: "Stock" },
-  { value: "crypto", label: "Crypto" },
-  { value: "metal", label: "Gold / silver" },
-  { value: "other", label: "Other" },
+export const ASSET_TYPES: { value: AssetType; readonly label: string }[] = [
+  labelled("etf", "ETF"),
+  labelled("stock", "Stock"),
+  labelled("crypto", "Crypto"),
+  labelled("metal", "Gold / silver"),
+  labelled("other", "Other"),
 ];
 
 export type Asset = {
