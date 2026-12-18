@@ -1,0 +1,400 @@
+"use client";
+
+/**
+ * External dependencies
+ */
+import { useEffect, useId, useRef, useState } from "react";
+
+/**
+ * Internal dependencies
+ */
+import { formatDate } from "@/lib/dates";
+import { formatCents } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import type { BreakdownSlice, CashFlow, FlowNode, NetWorthPoint } from "@/server/dashboard";
+
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+function niceTicks(lo: number, hi: number, count = 4): number[] {
+  if (lo === hi) {
+    lo -= Math.max(100, Math.abs(lo) * 0.1);
+    hi += Math.max(100, Math.abs(hi) * 0.1);
+  }
+  const raw = (hi - lo) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const start = Math.floor(lo / step) * step;
+  const end = Math.ceil(hi / step) * step;
+  const ticks: number[] = [];
+  for (let v = start; v <= end + step / 2; v += step) {
+    ticks.push(v);
+  }
+  return ticks;
+}
+
+function axisMoney(cents: number): string {
+  const eur = cents / 100;
+  if (Math.abs(eur) >= 1000) {
+    return `${Number((eur / 1000).toFixed(1))}k`;
+  }
+  return String(Math.round(eur));
+}
+
+export function NetWorthChart({ points, height = 220 }: { points: NetWorthPoint[]; height?: number }) {
+  const [box, width] = useWidth<HTMLDivElement>();
+  const [active, setActive] = useState<number | null>(null);
+  const gradient = `nw-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
+
+  if (points.length < 2) {
+    return <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">The chart starts once you have a transaction or a purchase.</p>;
+  }
+
+  const values = points.map((p) => p.cents);
+  const ticks = niceTicks(Math.min(...values), Math.max(...values));
+  const lo = ticks[0];
+  const hi = ticks[ticks.length - 1];
+  const left = 44;
+  const bottom = 22;
+  const plotW = Math.max(0, width - left - 8);
+  const plotH = height - bottom - 8;
+  const x = (i: number) => left + (i / (points.length - 1)) * plotW;
+  const y = (v: number) => 8 + (1 - (v - lo) / (hi - lo || 1)) * plotH;
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.cents).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(points.length - 1).toFixed(1)},${8 + plotH} L${left},${8 + plotH} Z`;
+  const labelCount = Math.max(2, Math.min(8, Math.floor(plotW / 80)));
+  const labelIdx = [...new Set(Array.from({ length: labelCount }, (_, i) => Math.round((i / (labelCount - 1)) * (points.length - 1))))];
+  const a = active !== null ? points[active] : null;
+
+  return (
+    <div ref={box} className="relative w-full" style={{ height }}>
+      {width > 0 ? (
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={`Net worth from ${formatDate(points[0].date)} to ${formatDate(points[points.length - 1].date)}: ${formatCents(points[0].cents)} to ${formatCents(points[points.length - 1].cents)}`}
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const i = Math.round(((e.clientX - rect.left - left) / (plotW || 1)) * (points.length - 1));
+            setActive(Math.min(points.length - 1, Math.max(0, i)));
+          }}
+          onPointerLeave={() => setActive(null)}
+        >
+          <defs>
+            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={left} x2={left + plotW} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeDasharray="3 3" />
+              <text x={left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[11px]">
+                {axisMoney(t)}
+              </text>
+            </g>
+          ))}
+          {labelIdx.map((i, n) => (
+            <text key={i} x={x(i)} y={height - 4} textAnchor={n === 0 ? "start" : n === labelIdx.length - 1 ? "end" : "middle"} className="fill-muted-foreground text-[11px]">
+              {formatDate(points[i].date, { day: "numeric", month: "short" })}
+            </text>
+          ))}
+          <path d={area} fill={`url(#${gradient})`} />
+          <path d={line} fill="none" stroke="var(--chart-1)" strokeWidth={2.5} strokeLinejoin="round" />
+          {a && active !== null ? (
+            <g>
+              <line x1={x(active)} x2={x(active)} y1={8} y2={8 + plotH} stroke="var(--border)" />
+              <circle cx={x(active)} cy={y(a.cents)} r={5} fill="var(--chart-1)" stroke="var(--card)" strokeWidth={3} />
+            </g>
+          ) : null}
+        </svg>
+      ) : null}
+      {a && active !== null ? (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-md border border-border bg-popover px-3 py-2 text-xs card-hero"
+          style={{ left: Math.min(Math.max(0, x(active) - 70), Math.max(0, width - 150)) }}
+        >
+          <p className="text-muted-foreground">{formatDate(a.date)}</p>
+          <p className="stat-number text-sm font-semibold">{formatCents(a.cents)}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type Placed = FlowNode & { y: number; h: number; fill: string };
+
+const NODE_W = 12;
+const GAP = 10;
+const LABEL_GAP = 34;
+const MIN_WIDTH = 560;
+
+function place(nodes: (FlowNode & { fill: string })[], k: number, height: number): Placed[] {
+  const total = nodes.reduce((s, n) => s + Math.max(2, n.cents * k), 0) + GAP * Math.max(0, nodes.length - 1);
+  let y = (height - total) / 2;
+  return nodes.map((n) => {
+    const h = Math.max(2, n.cents * k);
+    const p = { ...n, y, h };
+    y += h + GAP;
+    return p;
+  });
+}
+
+function labelYs(nodes: Placed[], height: number): number[] {
+  const ys = nodes.map((n) => n.y + n.h / 2);
+  for (let i = 1; i < ys.length; i++) {
+    ys[i] = Math.max(ys[i], ys[i - 1] + LABEL_GAP);
+  }
+  const overflow = ys.length ? ys[ys.length - 1] - (height - 14) : 0;
+  if (overflow > 0) {
+    for (let i = 0; i < ys.length; i++) {
+      ys[i] -= overflow;
+    }
+  }
+  for (let i = 0; i < ys.length; i++) {
+    ys[i] = Math.max(ys[i], 14 + i * LABEL_GAP);
+  }
+  return ys;
+}
+
+function band(x0: number, y0: number, x1: number, y1: number, h: number): string {
+  const xm = (x0 + x1) / 2;
+  return `M${x0},${y0} C${xm},${y0} ${xm},${y1} ${x1},${y1} L${x1},${y1 + h} C${xm},${y1 + h} ${xm},${y0 + h} ${x0},${y0 + h} Z`;
+}
+
+function Label({ x, y, label, cents, anchor = "start", bold }: { x: number; y: number; label: string; cents: number; anchor?: "start" | "end"; bold?: boolean }) {
+  return (
+    <text x={x} y={y} textAnchor={anchor} className="fill-foreground text-[12px]">
+      <tspan x={x} dy="-0.2em" fontWeight={bold ? 600 : 500}>
+        {label}
+      </tspan>
+      <tspan x={x} dy="1.25em" className="stat-number fill-muted-foreground text-[11px]">
+        {formatCents(cents)}
+      </tspan>
+    </text>
+  );
+}
+
+export function CashFlowSankey({ data }: { data: CashFlow }) {
+  const [box, width] = useWidth<HTMLDivElement>();
+  const left = data.income.map((n) => ({ ...n, fill: "var(--success)" }));
+  const right = data.expenses.map((n) => ({ ...n, fill: `var(--${n.color})` }));
+  if (data.net_cents > 0) {
+    right.push({ key: "left-over", label: "Left over", cents: data.net_cents, color: "success", fill: "var(--success)" });
+  }
+  if (data.net_cents < 0) {
+    left.push({ key: "savings", label: "From savings", cents: -data.net_cents, color: "destructive", fill: "var(--destructive)" });
+  }
+  const total = Math.max(data.income_cents, data.expenses_cents);
+  const wide = width >= MIN_WIDTH;
+  const label = `Money in ${formatCents(data.income_cents)}, money out ${formatCents(data.expenses_cents)}`;
+
+  let chart = null;
+  if (width > 0 && total > 0 && wide) {
+    const height = Math.max(300, Math.max(left.length, right.length) * (LABEL_GAP + 4));
+    const usable = height - 8;
+    const k = Math.min((usable - GAP * Math.max(0, left.length - 1)) / total, (usable - GAP * Math.max(0, right.length - 1)) / total);
+    const L = place(left, k, height);
+    const R = place(right, k, height);
+    const midH = total * k;
+    const midY = (height - midH) / 2;
+    const xM = Math.round(width / 2 - NODE_W / 2);
+    const xR = width - NODE_W;
+    const lYs = labelYs(L, height);
+    const rYs = labelYs(R, height);
+    let inY = midY;
+    let outY = midY;
+    chart = (
+      <svg width={width} height={height} role="img" aria-label={label}>
+        {L.map((n) => {
+          const h = n.cents * k;
+          const d = band(NODE_W, n.y, xM, inY, h);
+          inY += h;
+          return (
+            <path key={`l-${n.key}`} d={d} fill={n.fill} opacity={0.16}>
+              <title>{`${n.label}: ${formatCents(n.cents)}`}</title>
+            </path>
+          );
+        })}
+        {R.map((n) => {
+          const h = n.cents * k;
+          const d = band(xM + NODE_W, outY, xR, n.y, h);
+          outY += h;
+          return (
+            <path key={`r-${n.key}`} d={d} fill={n.fill} opacity={0.16}>
+              <title>{`${n.label}: ${formatCents(n.cents)}`}</title>
+            </path>
+          );
+        })}
+        {L.map((n) => (
+          <rect key={n.key} x={0} y={n.y} width={NODE_W} height={n.h} rx={2} fill={n.fill} />
+        ))}
+        {R.map((n) => (
+          <rect key={n.key} x={xR} y={n.y} width={NODE_W} height={n.h} rx={2} fill={n.fill} />
+        ))}
+        <rect x={xM} y={midY} width={NODE_W} height={midH} rx={2} fill="var(--success)" />
+        {L.map((n, i) => (
+          <Label key={`lt-${n.key}`} x={NODE_W + 8} y={lYs[i]} label={n.label} cents={n.cents} />
+        ))}
+        <Label x={xM + NODE_W + 8} y={height / 2} label="Cash flow" cents={total} bold />
+        {R.map((n, i) => (
+          <Label key={`rt-${n.key}`} x={xR - 8} y={rYs[i]} label={n.label} cents={n.cents} anchor="end" />
+        ))}
+      </svg>
+    );
+  }
+  if (width > 0 && total > 0 && !wide) {
+    const labelW = Math.min(170, Math.round(width * 0.48));
+    const xR = width - labelW - NODE_W;
+    const height = Math.max(260, right.length * (LABEL_GAP + 4));
+    const k = (height - 8 - GAP * Math.max(0, right.length - 1)) / total;
+    const R = place(right, k, height);
+    const rYs = labelYs(R, height);
+    const inTop = (height - total * k) / 2;
+    const maxChars = Math.max(8, Math.floor((labelW - 8) / 7.2));
+    let segY = inTop;
+    let outY = inTop;
+    chart = (
+      <svg width={width} height={height} role="img" aria-label={label}>
+        {R.map((n) => {
+          const h = n.cents * k;
+          const d = band(NODE_W, outY, xR, n.y, h);
+          outY += h;
+          return (
+            <path key={`m-${n.key}`} d={d} fill={n.fill} opacity={0.18}>
+              <title>{`${n.label}: ${formatCents(n.cents)}`}</title>
+            </path>
+          );
+        })}
+        {left.map((n) => {
+          const h = n.cents * k;
+          const y = segY;
+          segY += h;
+          return <rect key={n.key} x={0} y={y} width={NODE_W} height={Math.max(1, h - 1)} fill={n.fill} />;
+        })}
+        {R.map((n) => (
+          <rect key={n.key} x={xR} y={n.y} width={NODE_W} height={n.h} rx={2} fill={n.fill} />
+        ))}
+        {R.map((n, i) => (
+          <Label key={`mt-${n.key}`} x={xR + NODE_W + 6} y={rYs[i]} label={n.label.length > maxChars ? `${n.label.slice(0, maxChars - 1)}…` : n.label} cents={n.cents} />
+        ))}
+      </svg>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div ref={box} className="w-full">
+        {chart}
+      </div>
+      <div className={wide ? "sr-only" : undefined}>
+        <FlowList title="Money in" total={data.income_cents} items={left} />
+      </div>
+      <div className="sr-only">
+        <FlowList title="Money out" total={data.expenses_cents} items={right} />
+      </div>
+    </div>
+  );
+}
+
+function FlowList({ title, total, items }: { title: string; total: number; items: (FlowNode & { fill: string })[] }) {
+  return (
+    <div>
+      <p className="mb-2 flex justify-between text-sm font-medium">
+        <span>{title}</span>
+        <span className="stat-number">{formatCents(total)}</span>
+      </p>
+      <ul className="space-y-1.5 text-sm">
+        {items.map((n) => (
+          <li key={n.key} className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: n.fill }} aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{n.label}</span>
+            <span className="stat-number text-muted-foreground">{formatCents(n.cents)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function Donut({ slices, size = 160, label }: { slices: BreakdownSlice[]; size?: number; label: string }) {
+  const [active, setActive] = useState<string | null>(null);
+  const total = slices.reduce((s, x) => s + x.cents, 0);
+  if (!total) {
+    return null;
+  }
+  const stroke = 24;
+  const r = (size - stroke - 8) / 2;
+  const c = 2 * Math.PI * r;
+  const gap = slices.length > 1 ? 2 : 0;
+  const pct = (cents: number) => Math.round((cents / total) * 100);
+  const current = slices.find((s) => s.key === active) ?? null;
+  let offset = 0;
+  return (
+    <div className="flex flex-col items-center gap-4" onMouseLeave={() => setActive(null)}>
+      <div className="relative" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+          <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
+            {slices.map((s) => {
+              const len = (s.cents / total) * c;
+              const el = (
+                <circle
+                  key={s.key}
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={r}
+                  fill="none"
+                  stroke={`var(--${s.color})`}
+                  strokeWidth={active === s.key ? stroke + 8 : stroke}
+                  strokeDasharray={`${Math.max(0.5, len - gap)} ${c}`}
+                  strokeDashoffset={-offset}
+                  opacity={active && active !== s.key ? 0.35 : 1}
+                  className="cursor-pointer transition-[opacity,stroke-width] duration-150"
+                  onPointerEnter={() => setActive(s.key)}
+                />
+              );
+              offset += len;
+              return el;
+            })}
+          </g>
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="max-w-[88px] truncate text-xs text-muted-foreground">{current ? current.label : "Total"}</span>
+          <span className="stat-number text-sm font-semibold">{formatCents(current ? current.cents : total)}</span>
+          {current ? <span className="stat-number text-xs text-muted-foreground">{pct(current.cents)}%</span> : null}
+        </div>
+      </div>
+      <ul className="w-full space-y-0.5 text-sm" aria-label={label}>
+        {slices.map((s) => (
+          <li
+            key={s.key}
+            tabIndex={0}
+            onMouseEnter={() => setActive(s.key)}
+            onFocus={() => setActive(s.key)}
+            onBlur={() => setActive(null)}
+            className={cn("flex cursor-default items-center gap-2 rounded-sm px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", active === s.key && "bg-muted")}
+          >
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: `var(--${s.color})` }} aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{s.label}</span>
+            <span className="stat-number w-10 shrink-0 text-right text-muted-foreground">{pct(s.cents)}%</span>
+            <span className="stat-number shrink-0 text-right">{formatCents(s.cents)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
