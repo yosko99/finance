@@ -47,6 +47,8 @@ next dev / next start (one long-running Node process — never deploy serverless
 ## Database
 
 - SQLite file `data/finance.db` (override `FINANCE_DB`; the MCP server sets `FINANCE_ROOT` from its own location). `data/` is gitignored.
+- **Demo data:** a separate file, `data/demo.db` (override `FINANCE_DEMO_DB`), built by `seed()` in `src/server/demo.ts` (`resetDemoData`, `ensureDemoData`) with every date relative to today. Settings → Demo data switches the app to it (`demo_mode` in the real DB's settings); `db()` then returns the demo connection, and a banner shows on every page. `withRealDb(fn)` / `withDemoDb(fn)` (AsyncLocalStorage) pin a call to one file: scheduled jobs always use the real one. A DB with the `demo` setting never fetches prices (`isDemoData()`). The MCP server sets `FINANCE_MCP=1`, which ignores demo mode. When a feature adds tables or pages, extend the seed so the demo shows it.
+- **Testing:** use the demo data, never the owner's. `npm run demo:reset` rebuilds `data/demo.db` (safe to query with `sqlite3`); `npm run dev:demo` serves only that file on port 3101 (`FINANCE_JOBS=0`: no price jobs, own `.next-demo` build folder), also in `.claude/launch.json` as `finance-demo`.
 - **Migrations:** `src/db/migrations.ts` is an array of SQL strings applied in order by `PRAGMA user_version`. **Append a new string; never edit or reorder an existing one.**
 - Tables: `accounts`, `categories` (seeded; `key` marks built-ins used by code: `salary`, `other_income`, `home`, `utilities`, `car`, `subscriptions`…; built-ins can be renamed, not removed), `transactions`, `recurring`, `recurring_postings`, `properties`, `vehicles`, `costs`, `assets`, `purchases`, `price_history`, `portfolio_snapshots`, `settings` (key/value: job logs, Marketstack usage per month, FX cache).
 - No ORM: `db().prepare(sql).get/all/run`, cast rows to a local type. Wrap multi-row writes in `db().transaction(() => …)()`.
@@ -108,7 +110,6 @@ next dev / next start (one long-running Node process — never deploy serverless
 - **Nothing leaves the computer** except price requests (Marketstack, CoinGecko, Frankfurter) and the CoinGecko coin search the user triggers. No analytics.
 - **Not investment advice**, anywhere: UI, MCP, docs.
 - **Never commit secrets or real financial data:** `.env.local`, `data/`, keys, statements.
-- **Never read or change the owner's live data without their approval, asked for each time.** That means no `sqlite3` (or any other read or write) on `data/finance.db` or the `FINANCE_DB` file, no screenshots or page reads of the running app on port 3100, and no live-data MCP tool calls. Ask first and say what you want to look at and why. To check a change, work from the code, or use a throwaway database in the scratchpad (`FINANCE_DB=…` on another port) with made-up data.
 
 ## Commands
 
@@ -116,5 +117,7 @@ next dev / next start (one long-running Node process — never deploy serverless
 npm run dev        # http://localhost:3100, cron jobs start with it
 npm run build && npm start
 npm run mcp        # MCP server on stdio (from the project root)
+npm run demo:reset # rebuild data/demo.db from the seed
+npm run dev:demo   # http://localhost:3101 on demo data only, no price jobs
 npm run typecheck  # tsc --noEmit
 ```

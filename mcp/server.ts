@@ -8,6 +8,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 process.env.FINANCE_ROOT ??= path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+process.env.FINANCE_MCP = "1";
 
 const { listAccounts } = await import("../src/server/accounts");
 const { budgetMonth } = await import("../src/server/budget");

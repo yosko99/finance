@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
  */
 import { Nav } from "@/components/client/nav";
 import { Toaster } from "@/components/client/toast";
+import { DemoBanner } from "@/components/demo-banner";
 import { HIDE_MONEY_SCRIPT } from "@/lib/hide-money";
 import "./globals.css";
 
@@ -34,7 +35,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </Script>
         <div className="flex min-h-dvh flex-col lg:flex-row">
           <Nav />
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-w-0 flex-1">
+            <DemoBanner />
+            {children}
+          </main>
         </div>
         <Toaster />
       </body>

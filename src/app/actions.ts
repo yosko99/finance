@@ -8,6 +8,8 @@ import { revalidatePath } from "next/cache";
 /**
  * Internal dependencies
  */
+import { setDemoMode } from "@/db";
+import { ensureDemoData, resetDemoData } from "@/server/demo";
 import { parseAmountToCents, parseDecimal } from "@/lib/money";
 import { type AccountType, correctBalance, createAccount, deleteAccount, updateAccount } from "@/server/accounts";
 import { archiveCategory, createCategory, updateCategory } from "@/server/categories";
@@ -365,4 +367,21 @@ export async function searchCoinsAction(query: string): Promise<CoinResult[] | {
   } catch (e) {
     return { error: errorMessage(e) };
   }
+}
+
+export async function setDemoModeAction(on: boolean) {
+  return run(() => {
+    if (on) {
+      ensureDemoData();
+    }
+    setDemoMode(on);
+    return on ? "Showing demo data. Your own data is untouched." : "Back to your own data.";
+  });
+}
+
+export async function resetDemoAction() {
+  return run(() => {
+    resetDemoData();
+    return "Demo data rebuilt.";
+  });
 }

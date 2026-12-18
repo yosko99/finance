@@ -383,7 +383,7 @@ export function Donut({ slices, size = 160, label }: { slices: BreakdownSlice[];
           {current ? <span className="stat-number text-xs text-muted-foreground">{pct(current.cents)}%</span> : null}
         </div>
       </div>
-      <ul className="w-full space-y-0.5 text-sm" aria-label={label}>
+      <ul className="@container w-full space-y-0.5 text-sm" aria-label={label}>
         {slices.map((s) => (
           <li
             key={s.key}
@@ -395,7 +395,7 @@ export function Donut({ slices, size = 160, label }: { slices: BreakdownSlice[];
           >
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: `var(--${s.color})` }} aria-hidden />
             <span className="min-w-0 flex-1 truncate">{s.label}</span>
-            <span className="stat-number w-10 shrink-0 text-right text-muted-foreground">{pct(s.cents)}%</span>
+            <span className="stat-number hidden w-10 shrink-0 text-right text-muted-foreground @[15rem]:block">{pct(s.cents)}%</span>
             <span className="stat-number shrink-0 text-right">{formatCents(s.cents)}</span>
           </li>
         ))}

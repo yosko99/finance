@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { db, getSetting, setSetting } from "@/db";
+import { db, getSetting, isDemoData, setSetting } from "@/db";
 import { addDays, currentMonth, parseIso, today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { applyPrice, type Asset, snapshotPortfolio } from "./portfolio";
@@ -70,7 +70,12 @@ function assetsBySource(source: Asset["price_source"]): Asset[] {
   return db().prepare("SELECT * FROM assets WHERE archived = 0 AND price_source = ?").all(source) as Asset[];
 }
 
+const DEMO_MESSAGE = "Demo data: prices are made up, nothing is fetched.";
+
 export async function updateCryptoPrices(): Promise<JobLog> {
+  if (isDemoData()) {
+    return log("crypto", true, DEMO_MESSAGE);
+  }
   const assets = assetsBySource("coingecko").filter((a) => a.coingecko_id);
   if (!assets.length) {
     return log("crypto", true, "No coins to update.");
@@ -125,6 +130,9 @@ function marketstackError(body: unknown): string | null {
 }
 
 export async function updateMarketstackPrices(): Promise<JobLog> {
+  if (isDemoData()) {
+    return log("marketstack", true, DEMO_MESSAGE);
+  }
   const key = process.env.MARKETSTACK_KEY?.trim();
   const assets = assetsBySource("marketstack").filter((a) => a.symbol);
   if (!assets.length) {
@@ -191,6 +199,9 @@ function previousWeekday(iso: string): string {
 }
 
 export async function catchUpPrices() {
+  if (isDemoData()) {
+    return;
+  }
   const t = today();
   const crypto = assetsBySource("coingecko");
   if (crypto.some((a) => !a.price_date || a.price_date < t)) {

@@ -1,16 +1,16 @@
 /**
  * External dependencies
  */
-import { CheckCircle2, CircleAlert, Play, RefreshCw } from "lucide-react";
+import { CheckCircle2, CircleAlert, FlaskConical, Play, RefreshCw, RotateCcw } from "lucide-react";
 import path from "node:path";
 
 /**
  * Internal dependencies
  */
-import { runRecurringAction, updatePricesAction } from "@/app/actions";
+import { resetDemoAction, runRecurringAction, setDemoModeAction, updatePricesAction } from "@/app/actions";
 import { ActionButton } from "@/components/client/forms";
 import { Page, Panel } from "@/components/kit";
-import { dbPath } from "@/db";
+import { dbPath, demoDbPath, demoModeOn, withRealDb } from "@/db";
 import { formatDate } from "@/lib/dates";
 import { lastRun, marketstackUsage } from "@/server/prices";
 
@@ -29,9 +29,8 @@ function Code({ children }: { children: string }) {
 }
 
 export default function SettingsPage() {
-  const usage = marketstackUsage();
-  const crypto = lastRun("crypto");
-  const stocks = lastRun("marketstack");
+  const { usage, crypto, stocks } = withRealDb(() => ({ usage: marketstackUsage(), crypto: lastRun("crypto"), stocks: lastRun("marketstack") }));
+  const demo = demoModeOn();
   const root = process.cwd();
   const mcpScript = path.join(root, "mcp", "server.ts");
   const tsx = path.join(root, "node_modules", ".bin", "tsx");
@@ -88,11 +87,33 @@ export default function SettingsPage() {
         </div>
       </Panel>
 
+      <Panel title="Demo data" description="Made-up accounts, spending, a flat, a car and a portfolio, kept in a separate file. Your own data is never changed.">
+        <div className="flex flex-wrap items-center gap-2">
+          {demo ? (
+            <ActionButton action={setDemoModeAction.bind(null, false)} variant="default">
+              Back to my data
+            </ActionButton>
+          ) : (
+            <ActionButton action={setDemoModeAction.bind(null, true)}>
+              <FlaskConical /> Use demo data
+            </ActionButton>
+          )}
+          {demo ? (
+            <ActionButton action={resetDemoAction} confirm="Rebuild the demo data from scratch? Anything you added to it is removed.">
+              <RotateCcw /> Rebuild demo data
+            </ActionButton>
+          ) : null}
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {demo ? "You are looking at demo data. Anything you add goes into the demo file. Prices are never fetched for it; scheduled price updates keep using your own data." : "Switch any time. AI apps connected through MCP always see your own data."}
+        </p>
+      </Panel>
+
       <Panel title="Data">
         <p className="text-sm">
           Everything is stored in one SQLite file: <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{dbPath()}</code>
         </p>
-        <p className="mt-1 text-sm text-muted-foreground">Back it up by copying that file while the app is stopped.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Back it up by copying that file while the app is stopped. Demo data lives in {demoDbPath()} and can be deleted any time.</p>
       </Panel>
     </Page>
   );

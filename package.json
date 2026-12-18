@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3100",
+    "dev:demo": "FINANCE_DB=data/demo.db FINANCE_JOBS=0 NEXT_DIST_DIR=.next-demo next dev --port 3101",
     "build": "next build",
     "start": "next start --port 3100",
     "mcp": "tsx --tsconfig tsconfig.json mcp/server.ts",
+    "demo:reset": "tsx --tsconfig tsconfig.json scripts/demo-reset.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
