@@ -66,7 +66,12 @@ function connection(which: Which): DB {
   }
   if (!migrated.has(conn)) {
     migrate(conn);
-    conn.function("cat_name", { deterministic: false }, (key: unknown, name: unknown) => categoryName(key as string | null, String(name)));
+    conn.function("cat_name", { deterministic: false }, (key: unknown, name: unknown) => {
+      if (name === null || name === undefined) {
+        return null;
+      }
+      return categoryName(key as string | null, String(name));
+    });
     migrated.add(conn);
   }
   return conn;
