@@ -51,7 +51,13 @@ export function dbUrl(which: Which): string {
       console.log('her')
       return fileUrl(process.env.FINANCE_DB);
     }
-    return process.env.TURSO_DATABASE_URL || fileUrl(path.join("data", "finance.db"));
+    if (process.env.TURSO_DATABASE_URL) {
+      return process.env.TURSO_DATABASE_URL;
+    }
+    if (process.env.VERCEL) {
+      throw new Error("TURSO_DATABASE_URL is not set for this Vercel environment. Add it (and TURSO_AUTH_TOKEN) in the project's environment variables and redeploy.");
+    }
+    return fileUrl(path.join("data", "finance.db"));
   }
   if (process.env.TURSO_DEMO_DATABASE_URL) {
     return process.env.TURSO_DEMO_DATABASE_URL;
