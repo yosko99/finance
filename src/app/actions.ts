@@ -8,8 +8,9 @@ import { revalidatePath } from "next/cache";
 /**
  * Internal dependencies
  */
-import { setDemoMode, setLanguage } from "@/db";
+import { refreshSettings, setDemoMode, setLanguage } from "@/db";
 import { isLang, t, tp } from "@/i18n";
+import { requireSession } from "@/server/auth/passkeys";
 import { ensureDemoData, resetDemoData } from "@/server/demo";
 import { parseAmountToCents, parseDecimal } from "@/lib/money";
 import { type AccountType, correctBalance, createAccount, deleteAccount, updateAccount } from "@/server/accounts";
@@ -39,6 +40,8 @@ export type ActionResult = { ok: true; message?: string } | { error: string };
 
 async function run(fn: () => unknown | Promise<unknown>): Promise<ActionResult> {
   try {
+    await refreshSettings();
+    await requireSession();
     const out = await fn();
     revalidatePath("/", "layout");
     return typeof out === "string" ? { ok: true, message: out } : { ok: true };
@@ -93,12 +96,12 @@ function requireId(fd: FormData, name: string, message: string): number {
 }
 
 export async function saveAccountAction(id: number | null, fd: FormData) {
-  return run(() => {
+  return run(async () => {
     const type = (str(fd, "type") || "bank") as AccountType;
     if (id) {
-      updateAccount(id, { name: str(fd, "name"), type, archived: fd.get("archived") === "on" });
+      await updateAccount(id, { name: str(fd, "name"), type, archived: fd.get("archived") === "on" });
     } else {
-      createAccount({ name: str(fd, "name"), type, openingBalanceCents: optCents(fd, "balance") ?? 0 });
+      await createAccount({ name: str(fd, "name"), type, openingBalanceCents: optCents(fd, "balance") ?? 0 });
     }
   });
 }
@@ -112,10 +115,10 @@ export async function correctBalanceAction(id: number, fd: FormData) {
 }
 
 export async function addTransactionAction(fd: FormData) {
-  return run(() => {
+  return run(async () => {
     const kind = str(fd, "kind");
     if (kind === "transfer") {
-      addTransfer({
+      await addTransfer({
         fromId: requireId(fd, "account_id", t("Pick the account the money leaves.")),
         toId: requireId(fd, "to_account_id", t("Pick the account the money goes to.")),
         amountCents: cents(fd, "amount"),
@@ -124,7 +127,7 @@ export async function addTransactionAction(fd: FormData) {
       });
       return;
     }
-    addTransaction({
+    await addTransaction({
       accountId: requireId(fd, "account_id", t("Pick an account.")),
       date: str(fd, "date"),
       amountCents: cents(fd, "amount"),
@@ -157,11 +160,11 @@ function recurringInput(fd: FormData): RecurringInput {
 }
 
 export async function saveRecurringAction(kind: RecurringKind, id: number | null, fd: FormData) {
-  return run(() => {
+  return run(async () => {
     if (id) {
-      updateRecurring(id, recurringInput(fd));
+      await updateRecurring(id, recurringInput(fd));
     } else {
-      createRecurring(kind, recurringInput(fd));
+      await createRecurring(kind, recurringInput(fd));
     }
   });
 }
@@ -189,18 +192,18 @@ export async function undoBillAction(billId: number, dueDate: string) {
 }
 
 export async function runRecurringAction() {
-  return run(() => {
-    const n = postDueRecurring();
+  return run(async () => {
+    const n = await postDueRecurring();
     return n ? tp("Added {n} entry.", "Added {n} entries.", n) : t("Nothing was due.");
   });
 }
 
 export async function saveCategoryAction(id: number | null, fd: FormData) {
-  return run(() => {
+  return run(async () => {
     if (id) {
-      updateCategory(id, { name: str(fd, "name"), monthlyBudgetCents: optCents(fd, "budget") });
+      await updateCategory(id, { name: str(fd, "name"), monthlyBudgetCents: optCents(fd, "budget") });
     } else {
-      createCategory({ name: str(fd, "name"), kind: str(fd, "kind") === "income" ? "income" : "expense", monthlyBudgetCents: optCents(fd, "budget") });
+      await createCategory({ name: str(fd, "name"), kind: str(fd, "kind") === "income" ? "income" : "expense", monthlyBudgetCents: optCents(fd, "budget") });
     }
   });
 }
@@ -210,15 +213,15 @@ export async function archiveCategoryAction(id: number) {
 }
 
 export async function savePropertyAction(id: number | null, fd: FormData) {
-  return run(() => {
-    saveProperty(id, { name: str(fd, "name"), usage: str(fd, "usage") || "home", address: opt(fd, "address"), note: opt(fd, "note") });
+  return run(async () => {
+    await saveProperty(id, { name: str(fd, "name"), usage: str(fd, "usage") || "home", address: opt(fd, "address"), note: opt(fd, "note") });
   });
 }
 
 export async function saveVehicleAction(id: number | null, fd: FormData) {
-  return run(() => {
+  return run(async () => {
     const year = Number(str(fd, "year"));
-    saveVehicle(id, { name: str(fd, "name"), make: opt(fd, "make"), model: opt(fd, "model"), year: Number.isInteger(year) && year > 1900 ? year : null, plate: opt(fd, "plate"), note: opt(fd, "note") });
+    await saveVehicle(id, { name: str(fd, "name"), make: opt(fd, "make"), model: opt(fd, "model"), year: Number.isInteger(year) && year > 1900 ? year : null, plate: opt(fd, "plate"), note: opt(fd, "note") });
   });
 }
 
@@ -239,8 +242,8 @@ function costInput(fd: FormData): CostInput {
 }
 
 export async function addCostAction(owner: Owner, ownerId: number, fd: FormData) {
-  return run(() => {
-    addCost({ owner, ownerId, ...costInput(fd) });
+  return run(async () => {
+    await addCost({ owner, ownerId, ...costInput(fd) });
   });
 }
 
@@ -265,8 +268,8 @@ function optInt(fd: FormData, name: string, label: string): number | null {
 }
 
 export async function saveReminderAction(owner: Owner, ownerId: number, id: number | null, fd: FormData) {
-  return run(() => {
-    saveReminder(id, owner, ownerId, {
+  return run(async () => {
+    await saveReminder(id, owner, ownerId, {
       kind: str(fd, "kind"),
       title: opt(fd, "title"),
       dueDate: str(fd, "due_date"),
@@ -283,8 +286,8 @@ export async function deleteReminderAction(id: number) {
 }
 
 export async function completeReminderAction(id: number, fd: FormData) {
-  return run(() => {
-    const res = completeReminder(id, {
+  return run(async () => {
+    const res = await completeReminder(id, {
       date: str(fd, "date"),
       amountCents: optCents(fd, "amount"),
       accountId: idOf(fd, "account_id"),
@@ -307,11 +310,11 @@ function assetInput(fd: FormData): AssetInput {
 }
 
 export async function saveAssetAction(id: number | null, fd: FormData) {
-  return run(() => {
+  return run(async () => {
     if (id) {
-      updateAsset(id, assetInput(fd));
+      await updateAsset(id, assetInput(fd));
     } else {
-      createAsset(assetInput(fd));
+      await createAsset(assetInput(fd));
     }
   });
 }
@@ -346,8 +349,8 @@ function purchaseInput(fd: FormData): PurchaseInput {
 }
 
 export async function addPurchaseAction(fd: FormData) {
-  return run(() => {
-    addPurchase(purchaseInput(fd));
+  return run(async () => {
+    await addPurchase(purchaseInput(fd));
   });
 }
 
@@ -371,6 +374,7 @@ export async function updatePricesAction(which: "crypto" | "marketstack") {
 
 export async function searchCoinsAction(query: string): Promise<CoinResult[] | { error: string }> {
   try {
+    await requireSession();
     return await searchCoins(query);
   } catch (e) {
     return { error: errorMessage(e) };
@@ -378,36 +382,36 @@ export async function searchCoinsAction(query: string): Promise<CoinResult[] | {
 }
 
 export async function setNetWorthTargetAction(fd: FormData) {
-  return run(() => {
+  return run(async () => {
     const target = optCents(fd, "target");
-    setNetWorthTarget(target);
+    await setNetWorthTarget(target);
     return target === null ? t("Target removed") : t("Target saved");
   });
 }
 
 export async function setDemoModeAction(on: boolean) {
-  return run(() => {
+  return run(async () => {
     if (on) {
-      ensureDemoData();
+      await ensureDemoData();
     }
-    setDemoMode(on);
+    await setDemoMode(on);
     return on ? t("Showing demo data. Your own data is untouched.") : t("Back to your own data.");
   });
 }
 
 export async function resetDemoAction() {
-  return run(() => {
-    resetDemoData();
+  return run(async () => {
+    await resetDemoData();
     return t("Demo data rebuilt.");
   });
 }
 
 export async function setLanguageAction(lang: string) {
-  return run(() => {
+  return run(async () => {
     if (!isLang(lang)) {
       throw new UserError("Pick a language.");
     }
-    setLanguage(lang);
+    await setLanguage(lang);
     return t("Language changed.");
   });
 }

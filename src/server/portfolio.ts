@@ -58,12 +58,12 @@ export type AssetInput = {
   manualPriceEur: number | null;
 };
 
-export function listAssets(): Asset[] {
-  return db().prepare("SELECT * FROM assets WHERE archived = 0 ORDER BY name").all() as Asset[];
+export async function listAssets(): Promise<Asset[]> {
+  return await db().prepare("SELECT * FROM assets WHERE archived = 0 ORDER BY name").all() as Asset[];
 }
 
-export function getAsset(id: number): Asset {
-  const asset = db().prepare("SELECT * FROM assets WHERE id = ?").get(id) as Asset | undefined;
+export async function getAsset(id: number): Promise<Asset> {
+  const asset = await db().prepare("SELECT * FROM assets WHERE id = ?").get(id) as Asset | undefined;
   if (!asset) {
     throw new UserError("That asset doesn't exist.");
   }
@@ -82,47 +82,50 @@ function validateAsset(input: AssetInput) {
   }
 }
 
-export function createAsset(input: AssetInput): number {
+export async function createAsset(input: AssetInput): Promise<number> {
   validateAsset(input);
-  const res = db()
+  const res = await db()
     .prepare("INSERT INTO assets (name, type, symbol, exchange, coingecko_id, price_source) VALUES (?, ?, ?, ?, ?, ?)")
     .run(input.name.trim(), input.type, input.symbol?.trim().toUpperCase() || null, input.exchange?.trim().toUpperCase() || null, input.coingeckoId?.trim() || null, input.priceSource);
   const id = Number(res.lastInsertRowid);
   if (input.manualPriceEur !== null && input.manualPriceEur >= 0) {
-    applyPrice(id, input.manualPriceEur, input.manualPriceEur, "EUR", today());
+    await applyPrice(id, input.manualPriceEur, input.manualPriceEur, "EUR", today());
   }
   return id;
 }
 
-export function updateAsset(id: number, input: AssetInput) {
-  getAsset(id);
+export async function updateAsset(id: number, input: AssetInput) {
+  await getAsset(id);
   validateAsset(input);
-  db()
+  await db()
     .prepare("UPDATE assets SET name = ?, type = ?, symbol = ?, exchange = ?, coingecko_id = ?, price_source = ? WHERE id = ?")
     .run(input.name.trim(), input.type, input.symbol?.trim().toUpperCase() || null, input.exchange?.trim().toUpperCase() || null, input.coingeckoId?.trim() || null, input.priceSource, id);
   if (input.manualPriceEur !== null && input.manualPriceEur >= 0) {
-    applyPrice(id, input.manualPriceEur, input.manualPriceEur, "EUR", today());
+    await applyPrice(id, input.manualPriceEur, input.manualPriceEur, "EUR", today());
   }
 }
 
-export function deleteAsset(id: number) {
-  getAsset(id);
-  const n = (db().prepare("SELECT count(*) AS n FROM purchases WHERE asset_id = ?").get(id) as { n: number }).n;
+export async function deleteAsset(id: number) {
+  await getAsset(id);
+  const n = (await db().prepare("SELECT count(*) AS n FROM purchases WHERE asset_id = ?").get(id) as { n: number }).n;
   if (n > 0) {
-    db().prepare("UPDATE assets SET archived = 1 WHERE id = ?").run(id);
+    await db().prepare("UPDATE assets SET archived = 1 WHERE id = ?").run(id);
     return;
   }
-  db().prepare("DELETE FROM assets WHERE id = ?").run(id);
+  await db().transaction(async () => {
+    await db().prepare("DELETE FROM price_history WHERE asset_id = ?").run(id);
+    await db().prepare("DELETE FROM assets WHERE id = ?").run(id);
+  })();
 }
 
-export function applyPrice(assetId: number, priceEur: number, priceNative: number, currency: string, date: string) {
-  const asset = getAsset(assetId);
+export async function applyPrice(assetId: number, priceEur: number, priceNative: number, currency: string, date: string) {
+  const asset = await getAsset(assetId);
   const prev = asset.price_date && asset.price_date < date ? asset.price_eur : asset.prev_price_eur;
-  db().transaction(() => {
-    db()
+  await db().transaction(async () => {
+    await db()
       .prepare("UPDATE assets SET price_eur = ?, price_native = ?, price_currency = ?, price_date = ?, prev_price_eur = ? WHERE id = ?")
       .run(priceEur, priceNative, currency, date, prev, assetId);
-    db()
+    await db()
       .prepare("INSERT INTO price_history (asset_id, date, price_eur) VALUES (?, ?, ?) ON CONFLICT(asset_id, date) DO UPDATE SET price_eur = excluded.price_eur")
       .run(assetId, date, priceEur);
   })();
@@ -142,8 +145,8 @@ export type Purchase = {
   note: string | null;
 };
 
-export function listPurchases(assetId?: number, limit = 200): Purchase[] {
-  return db()
+export async function listPurchases(assetId?: number, limit = 200): Promise<Purchase[]> {
+  return await db()
     .prepare(
       `SELECT p.id, p.asset_id, s.name AS asset_name, p.date, p.quantity, p.unit_price_eur, p.fee_cents, p.total_cents, p.account_id, a.name AS account_name, p.note
        FROM purchases p JOIN assets s ON s.id = p.asset_id LEFT JOIN accounts a ON a.id = p.account_id
@@ -155,8 +158,8 @@ export function listPurchases(assetId?: number, limit = 200): Purchase[] {
 
 export type PurchaseInput = { assetId: number; date: string; quantity: number; unitPriceEur: number; feeCents: number; accountId: number | null; note: string | null };
 
-function checkPurchase(input: PurchaseInput): { asset: Asset; total: number } {
-  const asset = getAsset(input.assetId);
+async function checkPurchase(input: PurchaseInput): Promise<{ asset: Asset; total: number }> {
+  const asset = await getAsset(input.assetId);
   if (!isIsoDate(input.date)) {
     throw new UserError("Pick a date.");
   }
@@ -170,7 +173,7 @@ function checkPurchase(input: PurchaseInput): { asset: Asset; total: number } {
     throw new UserError("The fee can't be negative.");
   }
   if (input.accountId) {
-    requireAccount(input.accountId);
+    await requireAccount(input.accountId);
   }
   return { asset, total: Math.round(input.quantity * input.unitPriceEur * 100) + input.feeCents };
 }
@@ -179,14 +182,14 @@ function purchaseDescription(asset: Asset, quantity: number): string {
   return `Buy ${formatQuantity(quantity)} ${asset.symbol ?? asset.name}`;
 }
 
-export function addPurchase(input: PurchaseInput): number {
-  const { asset, total } = checkPurchase(input);
+export async function addPurchase(input: PurchaseInput): Promise<number> {
+  const { asset, total } = await checkPurchase(input);
   if (asset.archived) {
     throw new UserError("That asset is archived.");
   }
-  return db().transaction(() => {
+  return await db().transaction(async () => {
     const txId = input.accountId
-      ? insertTransaction({
+      ? await insertTransaction({
           accountId: input.accountId,
           date: input.date,
           amountCents: -total,
@@ -194,61 +197,61 @@ export function addPurchase(input: PurchaseInput): number {
           source: "purchase",
         })
       : null;
-    const res = db()
+    const res = await db()
       .prepare("INSERT INTO purchases (asset_id, date, quantity, unit_price_eur, fee_cents, total_cents, account_id, transaction_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(asset.id, input.date, input.quantity, input.unitPriceEur, input.feeCents, total, input.accountId, txId, input.note);
     if (asset.price_eur === null) {
-      applyPrice(asset.id, input.unitPriceEur, input.unitPriceEur, "EUR", input.date);
+      await applyPrice(asset.id, input.unitPriceEur, input.unitPriceEur, "EUR", input.date);
     }
     return Number(res.lastInsertRowid);
   })();
 }
 
-export function updatePurchase(id: number, input: PurchaseInput) {
-  const old = db().prepare("SELECT asset_id, transaction_id FROM purchases WHERE id = ?").get(id) as { asset_id: number; transaction_id: number | null } | undefined;
+export async function updatePurchase(id: number, input: PurchaseInput) {
+  const old = await db().prepare("SELECT asset_id, transaction_id FROM purchases WHERE id = ?").get(id) as { asset_id: number; transaction_id: number | null } | undefined;
   if (!old) {
     throw new UserError("That purchase doesn't exist.");
   }
-  const { asset, total } = checkPurchase(input);
+  const { asset, total } = await checkPurchase(input);
   if (asset.archived && asset.id !== old.asset_id) {
     throw new UserError("That asset is archived.");
   }
   const description = purchaseDescription(asset, input.quantity);
-  db().transaction(() => {
+  await db().transaction(async () => {
     let txId = old.transaction_id;
     if (txId && input.accountId) {
-      db().prepare("UPDATE transactions SET account_id = ?, date = ?, amount_cents = ?, description = ? WHERE id = ?").run(input.accountId, input.date, -total, description, txId);
+      await db().prepare("UPDATE transactions SET account_id = ?, date = ?, amount_cents = ?, description = ? WHERE id = ?").run(input.accountId, input.date, -total, description, txId);
     } else if (txId) {
-      db().prepare("DELETE FROM transactions WHERE id = ?").run(txId);
+      await db().prepare("DELETE FROM transactions WHERE id = ?").run(txId);
       txId = null;
     } else if (input.accountId) {
-      txId = insertTransaction({ accountId: input.accountId, date: input.date, amountCents: -total, description, source: "purchase" });
+      txId = await insertTransaction({ accountId: input.accountId, date: input.date, amountCents: -total, description, source: "purchase" });
     }
-    db()
+    await db()
       .prepare("UPDATE purchases SET asset_id = ?, date = ?, quantity = ?, unit_price_eur = ?, fee_cents = ?, total_cents = ?, account_id = ?, transaction_id = ?, note = ? WHERE id = ?")
       .run(asset.id, input.date, input.quantity, input.unitPriceEur, input.feeCents, total, input.accountId, txId, input.note, id);
   })();
 }
 
-export function deletePurchase(id: number) {
-  const p = db().prepare("SELECT transaction_id FROM purchases WHERE id = ?").get(id) as { transaction_id: number | null } | undefined;
+export async function deletePurchase(id: number) {
+  const p = await db().prepare("SELECT transaction_id FROM purchases WHERE id = ?").get(id) as { transaction_id: number | null } | undefined;
   if (!p) {
     throw new UserError("That purchase doesn't exist.");
   }
-  db().transaction(() => {
-    db().prepare("DELETE FROM purchases WHERE id = ?").run(id);
+  await db().transaction(async () => {
+    await db().prepare("DELETE FROM purchases WHERE id = ?").run(id);
     if (p.transaction_id) {
-      db().prepare("DELETE FROM transactions WHERE id = ?").run(p.transaction_id);
+      await db().prepare("DELETE FROM transactions WHERE id = ?").run(p.transaction_id);
     }
   })();
 }
 
-export function holdings(): Holding[] {
-  const sums = db()
+export async function holdings(): Promise<Holding[]> {
+  const sums = await db()
     .prepare("SELECT asset_id, sum(quantity) AS quantity, sum(total_cents) AS cost_cents, count(*) AS n FROM purchases GROUP BY asset_id")
     .all() as { asset_id: number; quantity: number; cost_cents: number; n: number }[];
   const byAsset = new Map(sums.map((s) => [s.asset_id, s]));
-  return listAssets()
+  return (await listAssets())
     .map((a) => {
       const s = byAsset.get(a.id);
       const quantity = s?.quantity ?? 0;
@@ -272,7 +275,8 @@ export function holdings(): Holding[] {
     .sort((a, b) => (b.value_cents ?? 0) - (a.value_cents ?? 0));
 }
 
-export function portfolioTotals(list = holdings()) {
+export async function portfolioTotals(given?: Holding[]) {
+  const list = given ?? (await holdings());
   const value = list.reduce((s, h) => s + (h.value_cents ?? 0), 0);
   const cost = list.reduce((s, h) => s + h.cost_cents, 0);
   const day = list.reduce((s, h) => s + (h.day_change_cents ?? 0), 0);
@@ -287,16 +291,16 @@ export function portfolioTotals(list = holdings()) {
   };
 }
 
-export function snapshotPortfolio(date = today()) {
-  const totals = portfolioTotals();
-  db()
+export async function snapshotPortfolio(date = today()) {
+  const totals = await portfolioTotals();
+  await db()
     .prepare("INSERT INTO portfolio_snapshots (date, value_cents, cost_cents) VALUES (?, ?, ?) ON CONFLICT(date) DO UPDATE SET value_cents = excluded.value_cents, cost_cents = excluded.cost_cents")
     .run(date, totals.value_cents, totals.cost_cents);
 }
 
-export function portfolioHistory(days = 365) {
-  return db()
+export async function portfolioHistory(days = 365) {
+  return (await db()
     .prepare("SELECT date, value_cents, cost_cents FROM portfolio_snapshots ORDER BY date DESC LIMIT ?")
-    .all(days)
+    .all(days))
     .reverse() as { date: string; value_cents: number; cost_cents: number }[];
 }

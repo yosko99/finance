@@ -9,14 +9,14 @@ import { applyPrice, type Asset, snapshotPortfolio } from "./portfolio";
 
 export type JobLog = { at: string; ok: boolean; message: string };
 
-function log(job: string, ok: boolean, message: string): JobLog {
+async function log(job: string, ok: boolean, message: string): Promise<JobLog> {
   const entry = { at: new Date().toISOString(), ok, message };
-  setSetting(`job:${job}`, JSON.stringify(entry));
+  await setSetting(`job:${job}`, JSON.stringify(entry));
   return entry;
 }
 
-export function lastRun(job: string): JobLog | null {
-  const raw = getSetting(`job:${job}`);
+export async function lastRun(job: string): Promise<JobLog | null> {
+  const raw = await getSetting(`job:${job}`);
   return raw ? (JSON.parse(raw) as JobLog) : null;
 }
 
@@ -33,7 +33,7 @@ async function getJson(url: string, headers: Record<string, string> = {}): Promi
 }
 
 async function eurRates(): Promise<Record<string, number>> {
-  const cached = getSetting("fx:eur");
+  const cached = await getSetting("fx:eur");
   if (cached) {
     const parsed = JSON.parse(cached) as { date: string; rates: Record<string, number> };
     if (parsed.date === today()) {
@@ -45,7 +45,7 @@ async function eurRates(): Promise<Record<string, number>> {
     throw new Error(t("Exchange rates unavailable (HTTP {status})", { status }));
   }
   const rates = { EUR: 1, ...(body as { rates: Record<string, number> }).rates };
-  setSetting("fx:eur", JSON.stringify({ date: today(), rates }));
+  await setSetting("fx:eur", JSON.stringify({ date: today(), rates }));
   return rates;
 }
 
@@ -67,15 +67,15 @@ async function toEur(price: number, currency: string): Promise<number> {
   return value / rate;
 }
 
-function assetsBySource(source: Asset["price_source"]): Asset[] {
-  return db().prepare("SELECT * FROM assets WHERE archived = 0 AND price_source = ?").all(source) as Asset[];
+async function assetsBySource(source: Asset["price_source"]): Promise<Asset[]> {
+  return await db().prepare("SELECT * FROM assets WHERE archived = 0 AND price_source = ?").all(source) as Asset[];
 }
 
 export async function updateCryptoPrices(): Promise<JobLog> {
-  if (isDemoData()) {
+  if (await isDemoData()) {
     return log("crypto", true, t("Demo data: prices are made up, nothing is fetched."));
   }
-  const assets = assetsBySource("coingecko").filter((a) => a.coingecko_id);
+  const assets = (await assetsBySource("coingecko")).filter((a) => a.coingecko_id);
   if (!assets.length) {
     return log("crypto", true, t("No coins to update."));
   }
@@ -95,27 +95,27 @@ export async function updateCryptoPrices(): Promise<JobLog> {
     for (const a of assets) {
       const eur = prices[a.coingecko_id as string]?.eur;
       if (typeof eur === "number") {
-        applyPrice(a.id, eur, eur, "EUR", date);
+        await applyPrice(a.id, eur, eur, "EUR", date);
         updated++;
       }
     }
-    snapshotPortfolio(date);
+    await snapshotPortfolio(date);
     return log("crypto", true, t("Updated {n} of {total} coins.", { n: updated, total: assets.length }));
   } catch (e) {
     return log("crypto", false, e instanceof Error ? e.message : String(e));
   }
 }
 
-export function marketstackUsage(): { month: string; used: number; limit: number } {
+export async function marketstackUsage(): Promise<{ month: string; used: number; limit: number }> {
   const month = currentMonth();
-  const used = Number(getSetting(`marketstack:${month}`) ?? 0);
+  const used = Number(await getSetting(`marketstack:${month}`) ?? 0);
   const limit = Number(process.env.MARKETSTACK_MONTHLY_LIMIT || 90);
   return { month, used, limit };
 }
 
-function countMarketstackCall() {
-  const { month, used } = marketstackUsage();
-  setSetting(`marketstack:${month}`, String(used + 1));
+async function countMarketstackCall() {
+  const { month, used } = await marketstackUsage();
+  await setSetting(`marketstack:${month}`, String(used + 1));
 }
 
 type EodBar = { symbol: string; exchange?: string; exchange_code?: string; date: string; close: number; price_currency?: string | null };
@@ -129,18 +129,18 @@ function marketstackError(body: unknown): string | null {
 }
 
 export async function updateMarketstackPrices(): Promise<JobLog> {
-  if (isDemoData()) {
+  if (await isDemoData()) {
     return log("marketstack", true, t("Demo data: prices are made up, nothing is fetched."));
   }
   const key = process.env.MARKETSTACK_KEY?.trim();
-  const assets = assetsBySource("marketstack").filter((a) => a.symbol);
+  const assets = (await assetsBySource("marketstack")).filter((a) => a.symbol);
   if (!assets.length) {
     return log("marketstack", true, t("No ETFs or stocks to update."));
   }
   if (!key) {
     return log("marketstack", false, t("MARKETSTACK_KEY is not set in .env.local."));
   }
-  setSetting("marketstack:last_attempt", today());
+  await setSetting("marketstack:last_attempt", today());
   const groups = new Map<string, Asset[]>();
   for (const a of assets) {
     const ex = a.exchange ?? "";
@@ -150,7 +150,7 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
   let updated = 0;
   try {
     for (const [exchange, list] of groups) {
-      const usage = marketstackUsage();
+      const usage = await marketstackUsage();
       if (usage.used >= usage.limit) {
         notes.push(t("Monthly limit of {limit} requests reached.", { limit: usage.limit }));
         break;
@@ -159,7 +159,7 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
       if (exchange) {
         params.set("exchange", exchange);
       }
-      countMarketstackCall();
+      await countMarketstackCall();
       const { status, body } = await getJson(`https://api.marketstack.com/v2/eod/latest?${params}`);
       const err = marketstackError(body);
       if (status !== 200 || err) {
@@ -182,11 +182,11 @@ export async function updateMarketstackPrices(): Promise<JobLog> {
         }
         const currency = bar.price_currency || a.price_currency || "EUR";
         const eur = await toEur(bar.close, currency);
-        applyPrice(a.id, eur, bar.close, currency, bar.date.slice(0, 10));
+        await applyPrice(a.id, eur, bar.close, currency, bar.date.slice(0, 10));
         updated++;
       }
     }
-    snapshotPortfolio(today());
+    await snapshotPortfolio(today());
     return log("marketstack", updated > 0 || !notes.length, [t("Updated {n} of {total} ETFs/stocks.", { n: updated, total: assets.length }), ...notes].join(" "));
   } catch (e) {
     return log("marketstack", false, e instanceof Error ? e.message : String(e));
@@ -202,18 +202,18 @@ function previousWeekday(iso: string): string {
 }
 
 export async function catchUpPrices() {
-  if (isDemoData()) {
+  if (await isDemoData()) {
     return;
   }
   const day = today();
-  const crypto = assetsBySource("coingecko");
+  const crypto = await assetsBySource("coingecko");
   if (crypto.some((a) => !a.price_date || a.price_date < day)) {
     await updateCryptoPrices();
   }
-  const stocks = assetsBySource("marketstack");
+  const stocks = await assetsBySource("marketstack");
   const expected = previousWeekday(day);
   const stale = stocks.some((a) => !a.price_date || a.price_date < expected);
-  if (stale && process.env.MARKETSTACK_KEY && getSetting("marketstack:last_attempt") !== day) {
+  if (stale && process.env.MARKETSTACK_KEY && await getSetting("marketstack:last_attempt") !== day) {
     await updateMarketstackPrices();
   }
 }

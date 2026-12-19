@@ -175,8 +175,8 @@ function DoneDialog({ owner, reminder, accounts }: { owner: Owner; reminder: Rem
   );
 }
 
-export function RemindersPanel({ owner, ownerId, accounts }: { owner: Owner; ownerId: number; accounts: Account[] }) {
-  const reminders = listReminders(owner, ownerId);
+export async function RemindersPanel({ owner, ownerId, accounts }: { owner: Owner; ownerId: number; accounts: Account[] }) {
+  const reminders = await listReminders(owner, ownerId);
   const texts = ownerTexts(owner);
   return (
     <Panel title={t("Reminders")} description={texts.description} action={<ReminderDialog owner={owner} ownerId={ownerId} />}>

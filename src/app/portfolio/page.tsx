@@ -6,6 +6,7 @@ import { BarChart3, Pencil, Plus, RefreshCw, ShoppingCart, Trash2 } from "lucide
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { addPurchaseAction, deleteAssetAction, deletePurchaseAction, saveAssetAction, updatePricesAction, updatePurchaseAction } from "@/app/actions";
 import { LineChart } from "@/components/charts";
 import { AssetFields } from "@/components/client/asset-fields";
@@ -45,8 +46,8 @@ function AssetDialog({ asset }: { asset?: Asset }) {
   );
 }
 
-function PurchaseDialog({ assets, defaultAssetId, compact }: { assets: Asset[]; defaultAssetId?: number; compact?: boolean }) {
-  const accounts = listAccounts();
+async function PurchaseDialog({ assets, defaultAssetId, compact }: { assets: Asset[]; defaultAssetId?: number; compact?: boolean }) {
+  const accounts = await listAccounts();
   return (
     <FormDialog
       title={t("Add purchase")}
@@ -70,9 +71,9 @@ function PurchaseDialog({ assets, defaultAssetId, compact }: { assets: Asset[]; 
   );
 }
 
-function EditPurchaseDialog({ assets, purchase }: { assets: Asset[]; purchase: Purchase }) {
-  const accounts = listAccounts();
-  const options = assets.some((a) => a.id === purchase.asset_id) ? assets : [...assets, getAsset(purchase.asset_id)];
+async function EditPurchaseDialog({ assets, purchase }: { assets: Asset[]; purchase: Purchase }) {
+  const accounts = await listAccounts();
+  const options = assets.some((a) => a.id === purchase.asset_id) ? assets : [...assets, await getAsset(purchase.asset_id)];
   return (
     <FormDialog
       title={t("Edit purchase")}
@@ -90,14 +91,15 @@ function EditPurchaseDialog({ assets, purchase }: { assets: Asset[]; purchase: P
   );
 }
 
-export default function PortfolioPage() {
-  const list = holdings();
-  const assets = listAssets();
-  const totals = portfolioTotals(list);
-  const history = portfolioHistory(365);
-  const purchases = listPurchases(undefined, 50);
-  const crypto = lastRun("crypto");
-  const stocks = lastRun("marketstack");
+export default async function PortfolioPage() {
+  await prepareRequest();
+  const list = await holdings();
+  const assets = await listAssets();
+  const totals = await portfolioTotals(list);
+  const history = await portfolioHistory(365);
+  const purchases = await listPurchases(undefined, 50);
+  const crypto = await lastRun("crypto");
+  const stocks = await lastRun("marketstack");
   const hasCrypto = assets.some((a) => a.price_source === "coingecko");
   const hasStocks = assets.some((a) => a.price_source === "marketstack");
 

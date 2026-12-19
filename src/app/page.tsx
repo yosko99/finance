@@ -7,6 +7,7 @@ import Link from "next/link";
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { setNetWorthTargetAction } from "@/app/actions";
 import { LineChart } from "@/components/charts";
 import { CashFlowSankey, Donut, NetWorthChart } from "@/components/client/dashboard-charts";
@@ -23,10 +24,11 @@ import { cn } from "@/lib/utils";
 import { CASH_FLOW_DAYS, cashFlow, overview } from "@/server/dashboard";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ flow?: string }> }) {
+  await prepareRequest();
   const params = await searchParams;
   const days = CASH_FLOW_DAYS.find((n) => String(n) === params.flow) ?? 90;
-  const d = overview();
-  const flow = cashFlow(days);
+  const d = await overview();
+  const flow = await cashFlow(days);
   const saved = d.month.income_cents - d.month.spent_cents;
   const target = d.target;
   return (

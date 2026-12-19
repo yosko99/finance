@@ -7,6 +7,7 @@ import Link from "next/link";
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { addTransactionAction, correctBalanceAction, deleteAccountAction, saveAccountAction } from "@/app/actions";
 import { ActionButton, FormDialog } from "@/components/client/forms";
 import { TransactionFields } from "@/components/client/transaction-fields";
@@ -67,12 +68,13 @@ function AccountDialog({ account }: { account?: Account }) {
 }
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ account?: string }> }) {
+  await prepareRequest();
   const params = await searchParams;
-  const all = listAccounts({ includeArchived: true });
+  const all = await listAccounts({ includeArchived: true });
   const accounts = all.filter((a) => !a.archived);
   const selected = all.find((a) => String(a.id) === params.account);
-  const categories = listCategories();
-  const transactions = listTransactions({ accountId: selected?.id, limit: 300 });
+  const categories = await listCategories();
+  const transactions = await listTransactions({ accountId: selected?.id, limit: 300 });
   const total = accounts.reduce((s, a) => s + a.balance_cents, 0);
 
   return (

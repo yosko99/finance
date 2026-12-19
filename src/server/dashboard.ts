@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { db, getSetting, setSetting } from "@/db";
+import { catNameSql, db, getSetting, setSetting } from "@/db";
 import { t } from "@/i18n";
 import { addDays, currentMonth, today } from "@/lib/dates";
 import { type Account, type AccountType, listAccounts } from "./accounts";
@@ -12,56 +12,56 @@ import { billOccurrences, listRecurring, planSummary } from "./recurring";
 import { dueReminders } from "./reminders";
 import { listTransactions } from "./transactions";
 
-export function overview() {
+export async function overview() {
   const now = today();
-  const accounts = listAccounts();
+  const accounts = await listAccounts();
   const cash = accounts.reduce((s, a) => s + a.balance_cents, 0);
-  const list = holdings();
-  const portfolio = portfolioTotals(list);
-  const history = netWorthHistory(cash + portfolio.value_cents);
+  const list = await holdings();
+  const portfolio = await portfolioTotals(list);
+  const history = await netWorthHistory(cash + portfolio.value_cents);
   const monthAgo = history.find((h) => h.date >= addDays(now, -30));
   const change30 = monthAgo && monthAgo.date <= addDays(now, -30) ? cash + portfolio.value_cents - monthAgo.cents : null;
   const horizon = addDays(now, 14);
-  const bills = billOccurrences({ from: addDays(now, -365), to: horizon }).filter((b) => b.status === "overdue" || b.status === "due" || b.status === "upcoming");
-  const auto = listRecurring()
+  const bills = (await billOccurrences({ from: addDays(now, -365), to: horizon })).filter((b) => b.status === "overdue" || b.status === "due" || b.status === "upcoming");
+  const auto = (await listRecurring())
     .filter((r) => r.kind !== "bill" && r.next_date && r.next_date <= horizon)
     .sort((a, b) => (a.next_date as string).localeCompare(b.next_date as string));
   return {
     net_worth_cents: cash + portfolio.value_cents,
     net_worth_history: history,
-    target: targetProgress(history, cash + portfolio.value_cents),
+    target: await targetProgress(history, cash + portfolio.value_cents),
     change_30d_cents: change30,
     change_30d_pct: change30 !== null && monthAgo && monthAgo.cents > 0 ? (change30 / monthAgo.cents) * 100 : null,
     breakdown: netWorthBreakdown(accounts, list),
     cash_cents: cash,
     accounts,
     portfolio,
-    month: monthTotals(currentMonth()),
-    plan: planSummary(),
+    month: await monthTotals(currentMonth()),
+    plan: await planSummary(),
     bills,
     upcoming_auto: auto,
-    reminders: dueReminders(),
-    recent: listTransactions({ limit: 8 }),
-    history: portfolioHistory(180),
+    reminders: await dueReminders(),
+    recent: await listTransactions({ limit: 8 }),
+    history: await portfolioHistory(180),
   };
 }
 
 const TARGET_KEY = "net_worth_target_cents";
 
-export function netWorthTarget(): number | null {
-  const n = Number(getSetting(TARGET_KEY));
+export async function netWorthTarget(): Promise<number | null> {
+  const n = Number(await getSetting(TARGET_KEY));
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-export function setNetWorthTarget(cents: number | null) {
+export async function setNetWorthTarget(cents: number | null) {
   if (cents === null) {
-    db().prepare("DELETE FROM settings WHERE key = ?").run(TARGET_KEY);
+    await db().prepare("DELETE FROM settings WHERE key = ?").run(TARGET_KEY);
     return;
   }
   if (cents <= 0) {
     throw new UserError("Enter a target above zero.");
   }
-  setSetting(TARGET_KEY, String(cents));
+  await setSetting(TARGET_KEY, String(cents));
 }
 
 export type TargetProgress = {
@@ -76,8 +76,8 @@ export type TargetProgress = {
 const PACE_DAYS = 180;
 const MIN_PACE_DAYS = 60;
 
-export function targetProgress(history: NetWorthPoint[], currentCents: number): TargetProgress | null {
-  const target = netWorthTarget();
+export async function targetProgress(history: NetWorthPoint[], currentCents: number): Promise<TargetProgress | null> {
+  const target = await netWorthTarget();
   if (!target) {
     return null;
   }
@@ -118,14 +118,14 @@ function pacePerDay(points: NetWorthPoint[]): number | null {
 
 export type NetWorthPoint = { date: string; cents: number };
 
-export function netWorthHistory(currentCents: number, maxDays = 365): NetWorthPoint[] {
+export async function netWorthHistory(currentCents: number, maxDays = 365): Promise<NetWorthPoint[]> {
   const now = today();
-  const opening = (db().prepare("SELECT coalesce(sum(opening_balance_cents), 0) AS c FROM accounts WHERE archived = 0").get() as { c: number }).c;
-  const cashByDay = db()
+  const opening = (await db().prepare("SELECT coalesce(sum(opening_balance_cents), 0) AS c FROM accounts WHERE archived = 0").get() as { c: number }).c;
+  const cashByDay = await db()
     .prepare("SELECT t.date, sum(t.amount_cents) AS cents FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.archived = 0 AND t.date <= ? GROUP BY t.date ORDER BY t.date")
     .all(now) as { date: string; cents: number }[];
-  const boughtByDay = db().prepare("SELECT date, sum(total_cents) AS cents FROM purchases WHERE date <= ? GROUP BY date ORDER BY date").all(now) as { date: string; cents: number }[];
-  const snapshots = db().prepare("SELECT date, value_cents FROM portfolio_snapshots WHERE date < ? ORDER BY date").all(now) as { date: string; value_cents: number }[];
+  const boughtByDay = await db().prepare("SELECT date, sum(total_cents) AS cents FROM purchases WHERE date <= ? GROUP BY date ORDER BY date").all(now) as { date: string; cents: number }[];
+  const snapshots = await db().prepare("SELECT date, value_cents FROM portfolio_snapshots WHERE date < ? ORDER BY date").all(now) as { date: string; value_cents: number }[];
   const firstDate = [cashByDay[0]?.date, boughtByDay[0]?.date].filter(Boolean).sort()[0];
   if (!firstDate) {
     return [];
@@ -202,12 +202,12 @@ export type FlowNode = { key: string; label: string; cents: number; color: strin
 
 export type CashFlow = { from: string; to: string; income_cents: number; expenses_cents: number; net_cents: number; income: FlowNode[]; expenses: FlowNode[] };
 
-export function cashFlow(days: number, maxExpenseRows = 9): CashFlow {
+export async function cashFlow(days: number, maxExpenseRows = 9): Promise<CashFlow> {
   const to = today();
   const from = addDays(to, -(days - 1));
-  const rows = db()
+  const rows = await db()
     .prepare(
-      `SELECT CASE WHEN t.amount_cents > 0 THEN 'in' ELSE 'out' END AS dir, c.id, cat_name(c.key, c.name) AS name, c.color, sum(abs(t.amount_cents)) AS cents
+      `SELECT CASE WHEN t.amount_cents > 0 THEN 'in' ELSE 'out' END AS dir, c.id, ${catNameSql("c.key", "c.name")} AS name, c.color, sum(abs(t.amount_cents)) AS cents
        FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.date BETWEEN ? AND ?
          AND ((t.amount_cents > 0 AND t.source NOT IN ('transfer', 'adjustment'))

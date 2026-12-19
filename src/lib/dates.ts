@@ -20,7 +20,11 @@ export function toIso(d: Date): string {
 }
 
 export function today(): string {
-  return toIso(new Date());
+  const zone = typeof window === "undefined" ? process.env.APP_TIMEZONE : undefined;
+  if (!zone) {
+    return toIso(new Date());
+  }
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 export function parseIso(iso: string): Date {

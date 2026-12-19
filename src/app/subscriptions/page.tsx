@@ -7,6 +7,7 @@ import Link from "next/link";
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { EmptyState, Money, Page, Panel, Stat } from "@/components/kit";
 import { RecurringDialog, RecurringList } from "@/components/recurring";
 import { TransactionList } from "@/components/transactions";
@@ -18,15 +19,16 @@ import { listCategories } from "@/server/categories";
 import { listRecurring } from "@/server/recurring";
 import { listTransactions } from "@/server/transactions";
 
-export default function SubscriptionsPage() {
-  const accounts = listAccounts();
-  const categories = listCategories();
-  const subs = listRecurring("subscription");
+export default async function SubscriptionsPage() {
+  await prepareRequest();
+  const accounts = await listAccounts();
+  const categories = await listCategories();
+  const subs = await listRecurring("subscription");
   const active = subs.filter((s) => s.active);
   const monthly = active.reduce((s, r) => s + r.monthly_cents, 0);
   const now = today();
   const soon = active.filter((s) => s.next_date && s.next_date <= addDays(now, 7)).sort((a, b) => (a.next_date as string).localeCompare(b.next_date as string));
-  const charges = listTransactions({ limit: 500, from: addDays(now, -365) }).filter((x) => x.source === "subscription");
+  const charges = (await listTransactions({ limit: 500, from: addDays(now, -365) })).filter((x) => x.source === "subscription");
   const yearCharged = charges.reduce((s, x) => s - x.amount_cents, 0);
 
   if (!accounts.length) {

@@ -61,21 +61,21 @@ function decorate(r: Row): Reminder {
 const SELECT = `SELECT r.*, coalesce(v.name, p.name) AS owner_name
   FROM reminders r LEFT JOIN vehicles v ON v.id = r.vehicle_id LEFT JOIN properties p ON p.id = r.property_id`;
 
-export function listReminders(owner: Owner, ownerId: number): Reminder[] {
+export async function listReminders(owner: Owner, ownerId: number): Promise<Reminder[]> {
   const col = owner === "property" ? "property_id" : "vehicle_id";
-  return (db().prepare(`${SELECT} WHERE r.${col} = ? AND r.active = 1 ORDER BY r.due_date`).all(ownerId) as Row[]).map(decorate);
+  return (await db().prepare(`${SELECT} WHERE r.${col} = ? AND r.active = 1 ORDER BY r.due_date`).all(ownerId) as Row[]).map(decorate);
 }
 
-export function dueReminders(): Reminder[] {
-  return (db()
+export async function dueReminders(): Promise<Reminder[]> {
+  return (await db()
     .prepare(`${SELECT} WHERE r.active = 1 AND coalesce(v.archived, p.archived) = 0 AND r.due_date <= date(?, '+90 days') ORDER BY r.due_date`)
     .all(today()) as Row[])
     .map(decorate)
     .filter((r) => r.status !== "later");
 }
 
-function getReminder(id: number): Reminder {
-  const row = db().prepare(`${SELECT} WHERE r.id = ?`).get(id) as Row | undefined;
+async function getReminder(id: number): Promise<Reminder> {
+  const row = await db().prepare(`${SELECT} WHERE r.id = ?`).get(id) as Row | undefined;
   if (!row) {
     throw new UserError("That reminder doesn't exist.");
   }
@@ -100,16 +100,16 @@ function validate(owner: Owner, input: ReminderInput) {
   }
 }
 
-export function saveReminder(id: number | null, owner: Owner, ownerId: number, input: ReminderInput): number {
+export async function saveReminder(id: number | null, owner: Owner, ownerId: number, input: ReminderInput): Promise<number> {
   validate(owner, input);
   const values = [input.kind, input.title?.trim() || null, input.dueDate, input.everyMonths, input.remindDaysBefore, input.amountCents, input.note?.trim() || null];
   if (id) {
-    getReminder(id);
-    db().prepare("UPDATE reminders SET kind = ?, title = ?, due_date = ?, every_months = ?, remind_days_before = ?, amount_cents = ?, note = ? WHERE id = ?").run(...values, id);
+    await getReminder(id);
+    await db().prepare("UPDATE reminders SET kind = ?, title = ?, due_date = ?, every_months = ?, remind_days_before = ?, amount_cents = ?, note = ? WHERE id = ?").run(...values, id);
     return id;
   }
   const table = owner === "property" ? "properties" : "vehicles";
-  const exists = Boolean(db().prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(ownerId));
+  const exists = Boolean(await db().prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(ownerId));
   if (!exists && owner === "property") {
     throw new UserError("That property doesn't exist.");
   }
@@ -118,19 +118,19 @@ export function saveReminder(id: number | null, owner: Owner, ownerId: number, i
   }
   const col = owner === "property" ? "property_id" : "vehicle_id";
   return Number(
-    db()
+    (await db()
       .prepare(`INSERT INTO reminders (${col}, kind, title, due_date, every_months, remind_days_before, amount_cents, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(ownerId, ...values).lastInsertRowid,
+      .run(ownerId, ...values)).lastInsertRowid,
   );
 }
 
-export function deleteReminder(id: number) {
-  getReminder(id);
-  db().prepare("DELETE FROM reminders WHERE id = ?").run(id);
+export async function deleteReminder(id: number) {
+  await getReminder(id);
+  await db().prepare("DELETE FROM reminders WHERE id = ?").run(id);
 }
 
-export function completeReminder(id: number, input: { date: string; amountCents: number | null; accountId: number | null; mileage: number | null; note: string | null }): { next_due: string | null } {
-  const r = getReminder(id);
+export async function completeReminder(id: number, input: { date: string; amountCents: number | null; accountId: number | null; mileage: number | null; note: string | null }): Promise<{ next_due: string | null }> {
+  const r = await getReminder(id);
   if (!r.active) {
     throw new UserError("That reminder is already done.");
   }
@@ -147,9 +147,9 @@ export function completeReminder(id: number, input: { date: string; amountCents:
       next = addMonths(r.due_date, r.every_months * k);
     }
   }
-  db().transaction(() => {
+  await db().transaction(async () => {
     if (input.amountCents && input.amountCents > 0) {
-      addCost({
+      await addCost({
         owner,
         ownerId: (r.vehicle_id ?? r.property_id) as number,
         kind: r.kind,
@@ -161,9 +161,9 @@ export function completeReminder(id: number, input: { date: string; amountCents:
       });
     }
     if (next) {
-      db().prepare("UPDATE reminders SET due_date = ?, last_done = ? WHERE id = ?").run(next, input.date, id);
+      await db().prepare("UPDATE reminders SET due_date = ?, last_done = ? WHERE id = ?").run(next, input.date, id);
     } else {
-      db().prepare("UPDATE reminders SET active = 0, last_done = ? WHERE id = ?").run(input.date, id);
+      await db().prepare("UPDATE reminders SET active = 0, last_done = ? WHERE id = ?").run(input.date, id);
     }
   })();
   return { next_due: next };

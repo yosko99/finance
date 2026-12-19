@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 /**
  * Internal dependencies
  */
-import { db } from "@/db";
+import { catNameSql, db } from "@/db";
 import { t } from "@/i18n";
 import { isIsoDate } from "@/lib/dates";
 import { requireAccount } from "./accounts";
@@ -58,7 +58,7 @@ export type Transaction = {
   source: TxSource;
 };
 
-export function listTransactions(filter: { accountId?: number; from?: string; to?: string; limit?: number; spendingOnly?: boolean } = {}): Transaction[] {
+export async function listTransactions(filter: { accountId?: number; from?: string; to?: string; limit?: number; spendingOnly?: boolean } = {}): Promise<Transaction[]> {
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (filter.accountId) {
@@ -77,10 +77,10 @@ export function listTransactions(filter: { accountId?: number; from?: string; to
     where.push("t.amount_cents < 0 AND t.source NOT IN ('transfer', 'purchase', 'adjustment')");
   }
   params.push(filter.limit ?? 200);
-  return db()
+  return await db()
     .prepare(
       `SELECT t.id, t.account_id, a.name AS account_name, t.date, t.amount_cents, t.description, t.category_id,
-              cat_name(c.key, c.name) AS category_name, c.color AS category_color, t.source
+              ${catNameSql("c.key", "c.name")} AS category_name, c.color AS category_color, t.source
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        LEFT JOIN categories c ON c.id = t.category_id
@@ -91,7 +91,7 @@ export function listTransactions(filter: { accountId?: number; from?: string; to
     .all(...params) as Transaction[];
 }
 
-export function insertTransaction(input: {
+export async function insertTransaction(input: {
   accountId: number;
   date: string;
   amountCents: number;
@@ -99,34 +99,34 @@ export function insertTransaction(input: {
   categoryId?: number | null;
   source: TxSource;
   transferGroup?: string | null;
-}): number {
-  const res = db()
+}): Promise<number> {
+  const res = await db()
     .prepare("INSERT INTO transactions (account_id, date, amount_cents, description, category_id, source, transfer_group) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(input.accountId, input.date, input.amountCents, input.description.trim(), input.categoryId ?? null, input.source, input.transferGroup ?? null);
   return Number(res.lastInsertRowid);
 }
 
-export function addTransaction(input: { accountId: number; date: string; amountCents: number; description: string; categoryId: number | null; direction: "in" | "out" }): number {
-  requireAccount(input.accountId);
+export async function addTransaction(input: { accountId: number; date: string; amountCents: number; description: string; categoryId: number | null; direction: "in" | "out" }): Promise<number> {
+  await requireAccount(input.accountId);
   if (!isIsoDate(input.date)) {
     throw new UserError("Pick a date.");
   }
   if (!(input.amountCents > 0)) {
     throw new UserError("Enter an amount above zero.");
   }
-  return insertTransaction({
+  return await insertTransaction({
     accountId: input.accountId,
     date: input.date,
     amountCents: input.direction === "out" ? -input.amountCents : input.amountCents,
     description: input.description,
-    categoryId: checkCategory(input.categoryId),
+    categoryId: await checkCategory(input.categoryId),
     source: "manual",
   });
 }
 
-export function addTransfer(input: { fromId: number; toId: number; amountCents: number; date: string; description: string }) {
-  const from = requireAccount(input.fromId);
-  const to = requireAccount(input.toId);
+export async function addTransfer(input: { fromId: number; toId: number; amountCents: number; date: string; description: string }) {
+  const from = await requireAccount(input.fromId);
+  const to = await requireAccount(input.toId);
   if (from.id === to.id) {
     throw new UserError("Pick two different accounts.");
   }
@@ -138,14 +138,14 @@ export function addTransfer(input: { fromId: number; toId: number; amountCents: 
   }
   const group = randomUUID();
   const description = input.description.trim();
-  db().transaction(() => {
-    insertTransaction({ accountId: from.id, date: input.date, amountCents: -input.amountCents, description: description || `To ${to.name}`, source: "transfer", transferGroup: group });
-    insertTransaction({ accountId: to.id, date: input.date, amountCents: input.amountCents, description: description || `From ${from.name}`, source: "transfer", transferGroup: group });
+  await db().transaction(async () => {
+    await insertTransaction({ accountId: from.id, date: input.date, amountCents: -input.amountCents, description: description || `To ${to.name}`, source: "transfer", transferGroup: group });
+    await insertTransaction({ accountId: to.id, date: input.date, amountCents: input.amountCents, description: description || `From ${from.name}`, source: "transfer", transferGroup: group });
   })();
 }
 
-function getTx(id: number) {
-  const tx = db().prepare("SELECT * FROM transactions WHERE id = ?").get(id) as { id: number; source: TxSource; transfer_group: string | null; amount_cents: number } | undefined;
+async function getTx(id: number) {
+  const tx = await db().prepare("SELECT * FROM transactions WHERE id = ?").get(id) as { id: number; source: TxSource; transfer_group: string | null; amount_cents: number } | undefined;
   if (!tx) {
     throw new UserError("That transaction doesn't exist.");
   }
@@ -165,8 +165,8 @@ function ownedElsewhere(source: TxSource): UserError | null {
   return null;
 }
 
-export function updateTransaction(id: number, input: { date: string; amountCents: number; description: string; categoryId: number | null }) {
-  const tx = getTx(id);
+export async function updateTransaction(id: number, input: { date: string; amountCents: number; description: string; categoryId: number | null }) {
+  const tx = await getTx(id);
   const elsewhere = ownedElsewhere(tx.source);
   if (elsewhere) {
     throw elsewhere;
@@ -181,25 +181,26 @@ export function updateTransaction(id: number, input: { date: string; amountCents
     throw new UserError("Enter an amount above zero.");
   }
   const signed = tx.amount_cents < 0 ? -input.amountCents : input.amountCents;
-  db()
+  await db()
     .prepare("UPDATE transactions SET date = ?, amount_cents = ?, description = ?, category_id = ? WHERE id = ?")
-    .run(input.date, signed, input.description.trim(), checkCategory(input.categoryId), id);
+    .run(input.date, signed, input.description.trim(), await checkCategory(input.categoryId), id);
 }
 
-export function deleteTransaction(id: number) {
-  const tx = getTx(id);
+export async function deleteTransaction(id: number) {
+  const tx = await getTx(id);
   const elsewhere = ownedElsewhere(tx.source);
   if (elsewhere) {
     throw elsewhere;
   }
-  db().transaction(() => {
+  await db().transaction(async () => {
     if (tx.source === "bill") {
-      db().prepare("DELETE FROM recurring_postings WHERE transaction_id = ?").run(id);
+      await db().prepare("DELETE FROM recurring_postings WHERE transaction_id = ?").run(id);
     }
-    if (tx.transfer_group) {
-      db().prepare("DELETE FROM transactions WHERE transfer_group = ?").run(tx.transfer_group);
-    } else {
-      db().prepare("DELETE FROM transactions WHERE id = ?").run(id);
+    const where = tx.transfer_group ? "transfer_group = ?" : "id = ?";
+    const key = tx.transfer_group ?? id;
+    for (const table of ["recurring_postings", "costs", "purchases"]) {
+      await db().prepare(`UPDATE ${table} SET transaction_id = NULL WHERE transaction_id IN (SELECT id FROM transactions WHERE ${where})`).run(key);
     }
+    await db().prepare(`DELETE FROM transactions WHERE ${where}`).run(key);
   })();
 }

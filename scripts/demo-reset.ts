@@ -1,8 +1,17 @@
 /**
+ * External dependencies
+ */
+import fs from "node:fs";
+
+/**
  * Internal dependencies
  */
-import { demoDbPath } from "../src/db";
-import { resetDemoData } from "../src/server/demo";
+if (fs.existsSync(".env.local")) {
+  process.loadEnvFile(".env.local");
+}
 
-resetDemoData();
-console.log(`Demo data rebuilt in ${demoDbPath()}`);
+const { describeDb } = await import("../src/db");
+const { resetDemoData } = await import("../src/server/demo");
+
+await resetDemoData();
+console.log(`Demo data rebuilt in ${describeDb("demo")}`);

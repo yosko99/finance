@@ -128,10 +128,10 @@ function CostFields({ owner, accounts, lastMileage, cost }: { owner: Owner; acco
   );
 }
 
-export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: string }) {
+export async function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: string }) {
   const isProperty = owner === "property";
-  const items: (Property | Vehicle)[] = isProperty ? listProperties() : listVehicles();
-  const accounts = listAccounts();
+  const items: (Property | Vehicle)[] = isProperty ? await listProperties() : await listVehicles();
+  const accounts = await listAccounts();
   const basePath = isProperty ? "/property" : "/car";
   const current = items.find((i) => String(i.id) === selectedId) ?? items[0];
   const Icon = isProperty ? Home : Car;
@@ -146,7 +146,7 @@ export function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: 
     );
   }
 
-  const s = costSummary(owner, current.id);
+  const s = await costSummary(owner, current.id);
   const vehicle = !isProperty ? (current as Vehicle) : null;
   const property = isProperty ? (current as Property) : null;
   const subtitle = property

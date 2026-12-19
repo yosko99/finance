@@ -26,8 +26,8 @@ export type Account = {
   tx_count: number;
 };
 
-export function listAccounts(opts: { includeArchived?: boolean } = {}): Account[] {
-  return db()
+export async function listAccounts(opts: { includeArchived?: boolean } = {}): Promise<Account[]> {
+  return await db()
     .prepare(
       `SELECT a.id, a.name, a.type, a.opening_balance_cents, a.archived,
               a.opening_balance_cents + coalesce(sum(t.amount_cents), 0) AS balance_cents,
@@ -40,12 +40,12 @@ export function listAccounts(opts: { includeArchived?: boolean } = {}): Account[
     .all(opts.includeArchived ? 1 : 0) as Account[];
 }
 
-export function getAccount(id: number): Account | undefined {
-  return listAccounts({ includeArchived: true }).find((a) => a.id === id);
+export async function getAccount(id: number): Promise<Account | undefined> {
+  return (await listAccounts({ includeArchived: true })).find((a) => a.id === id);
 }
 
-export function requireAccount(id: number): Account {
-  const account = getAccount(id);
+export async function requireAccount(id: number): Promise<Account> {
+  const account = await getAccount(id);
   if (!account) {
     throw new UserError("That account doesn't exist.");
   }
@@ -55,52 +55,55 @@ export function requireAccount(id: number): Account {
   return account;
 }
 
-export function totalCashCents(): number {
-  return listAccounts().reduce((sum, a) => sum + a.balance_cents, 0);
+export async function totalCashCents(): Promise<number> {
+  return (await listAccounts()).reduce((sum, a) => sum + a.balance_cents, 0);
 }
 
-export function createAccount(input: { name: string; type: AccountType; openingBalanceCents: number }): number {
+export async function createAccount(input: { name: string; type: AccountType; openingBalanceCents: number }): Promise<number> {
   const name = input.name.trim();
   if (!name) {
     throw new UserError("Give the account a name.");
   }
-  const res = db().prepare("INSERT INTO accounts (name, type, opening_balance_cents) VALUES (?, ?, ?)").run(name, input.type, input.openingBalanceCents);
+  const res = await db().prepare("INSERT INTO accounts (name, type, opening_balance_cents) VALUES (?, ?, ?)").run(name, input.type, input.openingBalanceCents);
   return Number(res.lastInsertRowid);
 }
 
-export function updateAccount(id: number, input: { name: string; type: AccountType; archived: boolean }) {
+export async function updateAccount(id: number, input: { name: string; type: AccountType; archived: boolean }) {
   const name = input.name.trim();
   if (!name) {
     throw new UserError("Give the account a name.");
   }
-  if (!getAccount(id)) {
+  if (!await getAccount(id)) {
     throw new UserError("That account doesn't exist.");
   }
-  db().prepare("UPDATE accounts SET name = ?, type = ?, archived = ? WHERE id = ?").run(name, input.type, input.archived ? 1 : 0, id);
+  await db().prepare("UPDATE accounts SET name = ?, type = ?, archived = ? WHERE id = ?").run(name, input.type, input.archived ? 1 : 0, id);
 }
 
-export function deleteAccount(id: number) {
-  const account = getAccount(id);
+export async function deleteAccount(id: number) {
+  const account = await getAccount(id);
   if (!account) {
     throw new UserError("That account doesn't exist.");
   }
   if (account.tx_count > 0) {
     throw new UserError("This account has transactions. Archive it instead.");
   }
-  const used = db().prepare("SELECT count(*) AS n FROM recurring WHERE account_id = ?").get(id) as { n: number };
+  const used = await db().prepare("SELECT count(*) AS n FROM recurring WHERE account_id = ?").get(id) as { n: number };
   if (used.n > 0) {
     throw new UserError("Income, bills or subscriptions still use this account.");
   }
-  db().prepare("DELETE FROM accounts WHERE id = ?").run(id);
+  await db().transaction(async () => {
+    await db().prepare("UPDATE purchases SET account_id = NULL WHERE account_id = ?").run(id);
+    await db().prepare("DELETE FROM accounts WHERE id = ?").run(id);
+  })();
 }
 
-export function correctBalance(id: number, targetCents: number, date = today()) {
-  const account = requireAccount(id);
+export async function correctBalance(id: number, targetCents: number, date = today()) {
+  const account = await requireAccount(id);
   const diff = targetCents - account.balance_cents;
   if (diff === 0) {
     return;
   }
-  db()
+  await db()
     .prepare("INSERT INTO transactions (account_id, date, amount_cents, description, source) VALUES (?, ?, ?, ?, 'adjustment')")
     .run(id, date, diff, "Balance correction");
 }

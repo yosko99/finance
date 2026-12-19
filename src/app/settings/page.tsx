@@ -1,18 +1,24 @@
 /**
  * External dependencies
  */
-import { CheckCircle2, CircleAlert, FlaskConical, Play, RefreshCw, RotateCcw } from "lucide-react";
+import { CheckCircle2, CircleAlert, FlaskConical, KeyRound, LogOut, Play, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import path from "node:path";
 
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { resetDemoAction, runRecurringAction, setDemoModeAction, setLanguageAction, updatePricesAction } from "@/app/actions";
+import { deletePasskeyAction, signOutAction } from "@/app/auth-actions";
 import { ActionButton } from "@/components/client/forms";
+import { AddPasskeyButton } from "@/components/client/passkeys";
+import { Button } from "@/components/ui/button";
 import { Page, Panel } from "@/components/kit";
-import { dbPath, demoDbPath, demoModeOn, language, withRealDb } from "@/db";
+import { demoModeOn, describeDb, language, withRealDb } from "@/db";
 import { intlLocale, LANGUAGES, t } from "@/i18n";
 import { formatDate } from "@/lib/dates";
+import { listPasskeys } from "@/server/auth/passkeys";
+import { authDisabled } from "@/server/auth/session";
 import { lastRun, marketstackUsage } from "@/server/prices";
 
 function Status({ ok, children }: { ok: boolean; children: React.ReactNode }) {
@@ -29,9 +35,13 @@ function Code({ children }: { children: string }) {
   return <pre className="overflow-x-auto rounded-md bg-secondary p-3 font-mono text-xs leading-relaxed">{children}</pre>;
 }
 
-export default function SettingsPage() {
-  const { usage, crypto, stocks } = withRealDb(() => ({ usage: marketstackUsage(), crypto: lastRun("crypto"), stocks: lastRun("marketstack") }));
+export default async function SettingsPage() {
+  await prepareRequest();
+  const { usage, crypto, stocks } = await withRealDb(async () => ({ usage: await marketstackUsage(), crypto: await lastRun("crypto"), stocks: await lastRun("marketstack") }));
   const demo = demoModeOn();
+  const passkeys = await listPasskeys();
+  const noAuth = authDisabled();
+  const hosted = !!process.env.VERCEL;
   const root = process.cwd();
   const mcpScript = path.join(root, "mcp", "server.ts");
   const tsx = path.join(root, "node_modules", ".bin", "tsx");
@@ -50,10 +60,43 @@ export default function SettingsPage() {
         </div>
       </Panel>
 
-      <Panel title={t("Price sources")} description={t("Keys live in .env.local in the project folder. Restart the app after changing them.")}>
+      <Panel title={t("Sign-in")} description={t("Passkeys use Face ID, Touch ID or your device's screen lock. Add one on each device you use.")}>
+        {noAuth ? <p className="mb-3 text-sm text-muted-foreground">{t("Sign-in is off on this computer (AUTH_DISABLED=1). It is always on when hosted.")}</p> : null}
+        {passkeys.length ? (
+          <ul className="mb-4 grid gap-2">
+            {passkeys.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2 text-sm">
+                <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {t("Added {date}", { date: formatDate(p.created_at.slice(0, 10)) })}
+                    {p.last_used ? ` · ${t("last used {date}", { date: formatDate(p.last_used.slice(0, 10)) })}` : ""}
+                  </span>
+                </span>
+                <ActionButton action={deletePasskeyAction.bind(null, p.id)} confirm={t("Remove this passkey? That device can no longer sign in.")} variant="ghost" size="icon-sm" title={t("Remove passkey")}>
+                  <Trash2 />
+                </ActionButton>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <AddPasskeyButton />
+          {noAuth ? null : (
+            <form action={signOutAction}>
+              <Button type="submit" variant="ghost">
+                <LogOut /> {t("Sign out")}
+              </Button>
+            </form>
+          )}
+        </div>
+      </Panel>
+
+      <Panel title={t("Price sources")} description={t("Keys are environment variables: .env.local on your computer, Environment Variables in the Vercel project when hosted. Redeploy after changing them.")}>
         <div className="grid gap-3">
           <Status ok={!!process.env.MARKETSTACK_KEY}>
-            {process.env.MARKETSTACK_KEY ? t("Marketstack key is set.") : t("Marketstack key is missing: add MARKETSTACK_KEY=… to .env.local.")}{" "}
+            {process.env.MARKETSTACK_KEY ? t("Marketstack key is set.") : t("Marketstack key is missing: add MARKETSTACK_KEY to the environment variables.")}{" "}
             {t("Used this month: {used} of {limit} requests (one per exchange per trading day).", { used: usage.used, limit: usage.limit })}
           </Status>
           <Status ok>
@@ -78,11 +121,11 @@ export default function SettingsPage() {
         </div>
       </Panel>
 
-      <Panel title={t("Scheduled jobs")} description={t("They run while the app is running. Anything missed is caught up when it starts again.")}>
+      <Panel title={t("Scheduled jobs")} description={t("Vercel Cron runs them once a day, at some point within the scheduled hour. Due income and subscriptions are also added whenever you open the app.")}>
         <ul className="grid gap-2 text-sm">
-          <li>{t("Income and subscriptions: every hour and just after midnight")}</li>
-          <li>{t("ETF and stock prices: 23:30, Monday to Friday")}</li>
-          <li>{t("Crypto and metal prices: 23:50 every day, then a portfolio snapshot")}</li>
+          <li>{t("Income and subscriptions: early every morning, then a catch-up of missed prices")}</li>
+          <li>{t("ETF and stock prices: every evening, Monday to Friday")}</li>
+          <li>{t("Crypto and metal prices: every evening, then a portfolio snapshot")}</li>
         </ul>
         <div className="mt-4">
           <ActionButton action={runRecurringAction}>
@@ -92,20 +135,24 @@ export default function SettingsPage() {
       </Panel>
 
       <Panel title={t("Connect to AI apps (MCP)")} description={t("Claude Desktop, Claude Code, Cursor or Codex can read your data and add entries. Nothing is ever deleted through MCP.")}>
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <p className="text-sm font-medium">Claude Code</p>
-            <Code>{`claude mcp add finance -- ${tsx} --tsconfig ${tsconfig} ${mcpScript}`}</Code>
+        {hosted ? (
+          <p className="text-sm">{t("The MCP server runs on your computer from the project folder (npm run mcp). Put TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env.local there and it uses the same data as this site.")}</p>
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <p className="text-sm font-medium">Claude Code</p>
+              <Code>{`claude mcp add finance -- ${tsx} --tsconfig ${tsconfig} ${mcpScript}`}</Code>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm font-medium">{t("Claude Desktop / Cursor (mcpServers in the config file)")}</p>
+              <Code>{desktopConfig}</Code>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("Set FINANCE_MCP_READONLY=1 in the env of that config to allow reading only.")}</p>
           </div>
-          <div className="grid gap-2">
-            <p className="text-sm font-medium">{t("Claude Desktop / Cursor (mcpServers in the config file)")}</p>
-            <Code>{desktopConfig}</Code>
-          </div>
-          <p className="text-xs text-muted-foreground">{t("Set FINANCE_MCP_READONLY=1 in the env of that config to allow reading only.")}</p>
-        </div>
+        )}
       </Panel>
 
-      <Panel title={t("Demo data")} description={t("Made-up accounts, spending, a flat, a car and a portfolio, kept in a separate file. Your own data is never changed.")}>
+      <Panel title={t("Demo data")} description={t("Made-up accounts, spending, a flat, a car and a portfolio, kept in a separate database. Your own data is never changed.")}>
         <div className="flex flex-wrap items-center gap-2">
           {demo ? (
             <ActionButton action={setDemoModeAction.bind(null, false)} variant="default">
@@ -124,16 +171,16 @@ export default function SettingsPage() {
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
           {demo
-            ? t("You are looking at demo data. Anything you add goes into the demo file. Prices are never fetched for it; scheduled price updates keep using your own data.")
+            ? t("You are looking at demo data. Anything you add goes into the demo database. Prices are never fetched for it; scheduled price updates keep using your own data.")
             : t("Switch any time. AI apps connected through MCP always see your own data.")}
         </p>
       </Panel>
 
       <Panel title={t("Data")}>
         <p className="text-sm">
-          {t("Everything is stored in one SQLite file:")} <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{dbPath()}</code>
+          {t("Your data is stored in:")} <code className="break-all rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{describeDb("real")}</code>
         </p>
-        <p className="mt-1 text-sm text-muted-foreground">{t("Back it up by copying that file while the app is stopped. Demo data lives in {path} and can be deleted any time.", { path: demoDbPath() })}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("Demo data lives in {path} and can be rebuilt any time.", { path: describeDb("demo") })}</p>
       </Panel>
     </Page>
   );

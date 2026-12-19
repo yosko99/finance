@@ -63,15 +63,15 @@ export function kindLabel(owner: Owner, kind: string): string {
 export type Property = { id: number; name: string; usage: string; address: string | null; note: string | null; archived: number };
 export type Vehicle = { id: number; name: string; make: string | null; model: string | null; year: number | null; plate: string | null; note: string | null; archived: number };
 
-export function listProperties(): Property[] {
-  return db().prepare("SELECT * FROM properties WHERE archived = 0 ORDER BY id").all() as Property[];
+export async function listProperties(): Promise<Property[]> {
+  return await db().prepare("SELECT * FROM properties WHERE archived = 0 ORDER BY id").all() as Property[];
 }
 
-export function listVehicles(): Vehicle[] {
-  return db().prepare("SELECT * FROM vehicles WHERE archived = 0 ORDER BY id").all() as Vehicle[];
+export async function listVehicles(): Promise<Vehicle[]> {
+  return await db().prepare("SELECT * FROM vehicles WHERE archived = 0 ORDER BY id").all() as Vehicle[];
 }
 
-export function saveProperty(id: number | null, input: { name: string; usage: string; address: string | null; note: string | null }): number {
+export async function saveProperty(id: number | null, input: { name: string; usage: string; address: string | null; note: string | null }): Promise<number> {
   if (!input.name.trim()) {
     throw new UserError("Give the property a name.");
   }
@@ -79,35 +79,35 @@ export function saveProperty(id: number | null, input: { name: string; usage: st
     throw new UserError("Pick how you use it.");
   }
   if (id) {
-    db().prepare("UPDATE properties SET name = ?, usage = ?, address = ?, note = ? WHERE id = ?").run(input.name.trim(), input.usage, input.address, input.note, id);
+    await db().prepare("UPDATE properties SET name = ?, usage = ?, address = ?, note = ? WHERE id = ?").run(input.name.trim(), input.usage, input.address, input.note, id);
     return id;
   }
-  return Number(db().prepare("INSERT INTO properties (name, usage, address, note) VALUES (?, ?, ?, ?)").run(input.name.trim(), input.usage, input.address, input.note).lastInsertRowid);
+  return Number((await db().prepare("INSERT INTO properties (name, usage, address, note) VALUES (?, ?, ?, ?)").run(input.name.trim(), input.usage, input.address, input.note)).lastInsertRowid);
 }
 
-export function saveVehicle(id: number | null, input: { name: string; make: string | null; model: string | null; year: number | null; plate: string | null; note: string | null }): number {
+export async function saveVehicle(id: number | null, input: { name: string; make: string | null; model: string | null; year: number | null; plate: string | null; note: string | null }): Promise<number> {
   if (!input.name.trim()) {
     throw new UserError("Give the car a name.");
   }
   const values = [input.name.trim(), input.make, input.model, input.year, input.plate, input.note];
   if (id) {
-    db().prepare("UPDATE vehicles SET name = ?, make = ?, model = ?, year = ?, plate = ?, note = ? WHERE id = ?").run(...values, id);
+    await db().prepare("UPDATE vehicles SET name = ?, make = ?, model = ?, year = ?, plate = ?, note = ? WHERE id = ?").run(...values, id);
     return id;
   }
-  return Number(db().prepare("INSERT INTO vehicles (name, make, model, year, plate, note) VALUES (?, ?, ?, ?, ?, ?)").run(...values).lastInsertRowid);
+  return Number((await db().prepare("INSERT INTO vehicles (name, make, model, year, plate, note) VALUES (?, ?, ?, ?, ?, ?)").run(...values)).lastInsertRowid);
 }
 
-export function archiveOwner(owner: Owner, id: number) {
-  db().prepare(`UPDATE ${owner === "property" ? "properties" : "vehicles"} SET archived = 1 WHERE id = ?`).run(id);
+export async function archiveOwner(owner: Owner, id: number) {
+  await db().prepare(`UPDATE ${owner === "property" ? "properties" : "vehicles"} SET archived = 1 WHERE id = ?`).run(id);
 }
 
 export type Cost = { id: number; kind: string; date: string; amount_cents: number; note: string | null; mileage: number | null; account_id: number | null; account_name: string | null };
 
 export type CostInput = { kind: string; date: string; amountCents: number; note: string | null; mileage: number | null; accountId: number | null };
 
-function checkCost(owner: Owner, ownerId: number, input: CostInput) {
+async function checkCost(owner: Owner, ownerId: number, input: CostInput) {
   const table = owner === "property" ? "properties" : "vehicles";
-  const target = db().prepare(`SELECT name FROM ${table} WHERE id = ?`).get(ownerId) as { name: string } | undefined;
+  const target = await db().prepare(`SELECT name FROM ${table} WHERE id = ?`).get(ownerId) as { name: string } | undefined;
   if (!target && owner === "property") {
     throw new UserError("That property doesn't exist.");
   }
@@ -125,74 +125,74 @@ function checkCost(owner: Owner, ownerId: number, input: CostInput) {
     throw new UserError("Enter an amount above zero.");
   }
   if (input.accountId) {
-    requireAccount(input.accountId);
+    await requireAccount(input.accountId);
   }
   const income = input.kind === "rent_income";
   const categoryKey = income ? "other_income" : owner === "vehicle" ? "car" : UTILITY_KINDS.has(input.kind) ? "utilities" : "home";
   return {
     amountCents: income ? input.amountCents : -input.amountCents,
     description: `${target.name}: ${kindLabel(owner, input.kind)}${input.note ? ` · ${input.note}` : ""}`,
-    categoryId: categoryIdByKey(categoryKey),
+    categoryId: await categoryIdByKey(categoryKey),
     source: owner === "property" ? ("property" as const) : ("car" as const),
   };
 }
 
-export function addCost(input: CostInput & { owner: Owner; ownerId: number }): number {
-  const tx = checkCost(input.owner, input.ownerId, input);
-  return db().transaction(() => {
-    const txId = input.accountId ? insertTransaction({ accountId: input.accountId, date: input.date, ...tx }) : null;
-    const res = db()
+export async function addCost(input: CostInput & { owner: Owner; ownerId: number }): Promise<number> {
+  const tx = await checkCost(input.owner, input.ownerId, input);
+  return await db().transaction(async () => {
+    const txId = input.accountId ? await insertTransaction({ accountId: input.accountId, date: input.date, ...tx }) : null;
+    const res = await db()
       .prepare(`INSERT INTO costs (${input.owner === "property" ? "property_id" : "vehicle_id"}, kind, date, amount_cents, note, mileage, transaction_id) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(input.ownerId, input.kind, input.date, input.amountCents, input.note, input.mileage, txId);
     return Number(res.lastInsertRowid);
   })();
 }
 
-export function updateCost(id: number, input: CostInput) {
-  const cost = db().prepare("SELECT property_id, vehicle_id, transaction_id FROM costs WHERE id = ?").get(id) as { property_id: number | null; vehicle_id: number | null; transaction_id: number | null } | undefined;
+export async function updateCost(id: number, input: CostInput) {
+  const cost = await db().prepare("SELECT property_id, vehicle_id, transaction_id FROM costs WHERE id = ?").get(id) as { property_id: number | null; vehicle_id: number | null; transaction_id: number | null } | undefined;
   if (!cost) {
     throw new UserError("That cost doesn't exist.");
   }
   const owner: Owner = cost.property_id ? "property" : "vehicle";
-  const tx = checkCost(owner, (cost.property_id ?? cost.vehicle_id) as number, input);
-  db().transaction(() => {
+  const tx = await checkCost(owner, (cost.property_id ?? cost.vehicle_id) as number, input);
+  await db().transaction(async () => {
     let txId = cost.transaction_id;
     if (txId && input.accountId) {
-      db()
+      await db()
         .prepare("UPDATE transactions SET account_id = ?, date = ?, amount_cents = ?, description = ?, category_id = ? WHERE id = ?")
         .run(input.accountId, input.date, tx.amountCents, tx.description, tx.categoryId, txId);
     } else if (txId) {
-      db().prepare("DELETE FROM transactions WHERE id = ?").run(txId);
+      await db().prepare("DELETE FROM transactions WHERE id = ?").run(txId);
       txId = null;
     } else if (input.accountId) {
-      txId = insertTransaction({ accountId: input.accountId, date: input.date, ...tx });
+      txId = await insertTransaction({ accountId: input.accountId, date: input.date, ...tx });
     }
-    db()
+    await db()
       .prepare("UPDATE costs SET kind = ?, date = ?, amount_cents = ?, note = ?, mileage = ?, transaction_id = ? WHERE id = ?")
       .run(input.kind, input.date, input.amountCents, input.note, input.mileage, txId, id);
   })();
 }
 
-export function deleteCost(id: number) {
-  const cost = db().prepare("SELECT transaction_id FROM costs WHERE id = ?").get(id) as { transaction_id: number | null } | undefined;
+export async function deleteCost(id: number) {
+  const cost = await db().prepare("SELECT transaction_id FROM costs WHERE id = ?").get(id) as { transaction_id: number | null } | undefined;
   if (!cost) {
     throw new UserError("That cost doesn't exist.");
   }
-  db().transaction(() => {
-    db().prepare("DELETE FROM costs WHERE id = ?").run(id);
+  await db().transaction(async () => {
+    await db().prepare("DELETE FROM costs WHERE id = ?").run(id);
     if (cost.transaction_id) {
-      db().prepare("DELETE FROM transactions WHERE id = ?").run(cost.transaction_id);
+      await db().prepare("DELETE FROM transactions WHERE id = ?").run(cost.transaction_id);
     }
   })();
 }
 
-export function costSummary(owner: Owner, ownerId: number) {
+export async function costSummary(owner: Owner, ownerId: number) {
   const col = owner === "property" ? "property_id" : "vehicle_id";
   const t = today();
   const thisMonth = t.slice(0, 7);
   const year = t.slice(0, 4);
   const firstMonth = shiftMonth(thisMonth, -11);
-  const rows = db()
+  const rows = await db()
     .prepare(
       `SELECT c.id, c.kind, c.date, c.amount_cents, c.note, c.mileage, t.account_id, a.name AS account_name
        FROM costs c LEFT JOIN transactions t ON t.id = c.transaction_id LEFT JOIN accounts a ON a.id = t.account_id
@@ -225,4 +225,4 @@ export function costSummary(owner: Owner, ownerId: number) {
   };
 }
 
-export type CostSummary = ReturnType<typeof costSummary>;
+export type CostSummary = Awaited<ReturnType<typeof costSummary>>;

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3100",
-    "dev:demo": "FINANCE_DB=data/demo.db FINANCE_JOBS=0 NEXT_DIST_DIR=.next-demo next dev --port 3101",
+    "dev:demo": "FINANCE_DB=data/demo.db TURSO_DEMO_DATABASE_URL=file:data/demo.db AUTH_DISABLED=1 NEXT_DIST_DIR=.next-demo next dev --port 3101",
     "build": "next build",
     "start": "next start --port 3100",
     "mcp": "tsx --tsconfig tsconfig.json mcp/server.ts",
@@ -16,11 +16,12 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@libsql/client": "^0.18.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "better-sqlite3": "^13.2.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "croner": "^11.2.0",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",
     "radix-ui": "^1.9.1",
@@ -32,7 +33,6 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

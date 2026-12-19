@@ -1,6 +1,7 @@
 /**
  * External dependencies
  */
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -9,6 +10,10 @@ import { z } from "zod";
 
 process.env.FINANCE_ROOT ??= path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.env.FINANCE_MCP = "1";
+const envFile = path.join(process.env.FINANCE_ROOT, ".env.local");
+if (fs.existsSync(envFile)) {
+  process.loadEnvFile(envFile);
+}
 
 const { listAccounts } = await import("../src/server/accounts");
 const { budgetMonth } = await import("../src/server/budget");
@@ -53,7 +58,7 @@ function fail(e: unknown) {
 function safe<A>(fn: (args: A) => unknown) {
   return async (args: A) => {
     try {
-      postDueRecurring();
+      await postDueRecurring();
       return reply(await fn(args));
     } catch (e) {
       return fail(e);
@@ -72,8 +77,8 @@ const server = new McpServer({ name: "finance", version: "0.1.0" }, {
 server.registerTool(
   "get_overview",
   { title: "Overview", description: "Net worth, cash per account, portfolio value and day change, this month's income and spending, bills due soon, car and property reminders that are due or overdue, and upcoming automatic income/subscriptions." },
-  safe(() => {
-    const o = overview();
+  safe(async () => {
+    const o = await overview();
     return { ...o, history: undefined, recent: undefined };
   }),
 );
@@ -103,8 +108,8 @@ server.registerTool(
 server.registerTool(
   "get_budget",
   { title: "Budget", description: "A month's income, spending per category against budget, and daily spending.", inputSchema: { month: z.string().regex(/^\d{4}-\d{2}$/).optional().describe("YYYY-MM, default this month") } },
-  safe((a: { month?: string }) => {
-    const b = budgetMonth(a.month ?? currentMonth());
+  safe(async (a: { month?: string }) => {
+    const b = await budgetMonth(a.month ?? currentMonth());
     return { ...b, spending: b.spending.slice(0, 100) };
   }),
 );
@@ -112,12 +117,12 @@ server.registerTool(
 server.registerTool(
   "get_plan",
   { title: "Income, bills and subscriptions", description: "Recurring income (added automatically), bills (paid by hand: open/overdue ones listed with due dates) and subscriptions (charged automatically), with monthly totals." },
-  safe(() => ({
-    totals_per_month: planSummary(),
-    income: listRecurring("income"),
-    subscriptions: listRecurring("subscription"),
-    bills: listRecurring("bill"),
-    open_bills: billOccurrences({ from: addDays(today(), -365), to: addDays(today(), 31) })
+  safe(async () => ({
+    totals_per_month: await planSummary(),
+    income: await listRecurring("income"),
+    subscriptions: await listRecurring("subscription"),
+    bills: await listRecurring("bill"),
+    open_bills: (await billOccurrences({ from: addDays(today(), -365), to: addDays(today(), 31) }))
       .filter((o) => o.status !== "paid" && o.status !== "skipped")
       .map((o) => ({ bill_id: o.bill.id, name: o.bill.name, due_date: o.due_date, status: o.status, amount_cents: o.amount_cents })),
   })),
@@ -126,29 +131,33 @@ server.registerTool(
 server.registerTool(
   "get_portfolio",
   { title: "Portfolio", description: "Holdings with quantity, average cost, last end-of-day price, value, profit/loss and last-day change, plus recent purchases." },
-  safe(() => {
-    const h = holdings();
-    return { totals: portfolioTotals(h), holdings: h, recent_purchases: listPurchases(undefined, 30) };
+  safe(async () => {
+    const h = await holdings();
+    return { totals: await portfolioTotals(h), holdings: h, recent_purchases: await listPurchases(undefined, 30) };
   }),
 );
 
 server.registerTool(
   "get_property_costs",
   { title: "Property costs", description: "Properties, their costs (rent, utilities, repairs…), rent received and their date reminders (due_date, days_left, status overdue/soon/later).", inputSchema: { property_id: z.number().int().optional() } },
-  safe((a: { property_id?: number }) =>
-    listProperties()
-      .filter((p) => !a.property_id || p.id === a.property_id)
-      .map((p) => ({ ...p, reminders: listReminders("property", p.id), ...costSummary("property", p.id) })),
+  safe(async (a: { property_id?: number }) =>
+    Promise.all(
+      (await listProperties())
+        .filter((p) => !a.property_id || p.id === a.property_id)
+        .map(async (p) => ({ ...p, reminders: await listReminders("property", p.id), ...(await costSummary("property", p.id)) })),
+    ),
   ),
 );
 
 server.registerTool(
   "get_car_costs",
   { title: "Car costs", description: "Cars, their costs (fuel, insurance, service…) and their date reminders (due_date, days_left, status overdue/soon/later).", inputSchema: { vehicle_id: z.number().int().optional() } },
-  safe((a: { vehicle_id?: number }) =>
-    listVehicles()
-      .filter((v) => !a.vehicle_id || v.id === a.vehicle_id)
-      .map((v) => ({ ...v, reminders: listReminders("vehicle", v.id), ...costSummary("vehicle", v.id) })),
+  safe(async (a: { vehicle_id?: number }) =>
+    Promise.all(
+      (await listVehicles())
+        .filter((v) => !a.vehicle_id || v.id === a.vehicle_id)
+        .map(async (v) => ({ ...v, reminders: await listReminders("vehicle", v.id), ...(await costSummary("vehicle", v.id)) })),
+    ),
   ),
 );
 
@@ -167,8 +176,8 @@ if (!readOnly) {
         date: date.optional(),
       },
     },
-    safe((a: { account_id: number; direction: "out" | "in"; amount_eur: number; description: string; category_id?: number; date?: string }) => {
-      const id = addTransaction({ accountId: a.account_id, direction: a.direction, amountCents: toCents(a.amount_eur), description: a.description, categoryId: a.category_id ?? null, date: a.date ?? today() });
+    safe(async (a: { account_id: number; direction: "out" | "in"; amount_eur: number; description: string; category_id?: number; date?: string }) => {
+      const id = await addTransaction({ accountId: a.account_id, direction: a.direction, amountCents: toCents(a.amount_eur), description: a.description, categoryId: a.category_id ?? null, date: a.date ?? today() });
       return { ok: true, transaction_id: id };
     }),
   );
@@ -180,8 +189,8 @@ if (!readOnly) {
       description: "Pay one due occurrence of a bill (from get_plan's open_bills). Takes the amount from the bill's account.",
       inputSchema: { bill_id: z.number().int(), due_date: date, amount_eur: z.number().positive().optional(), paid_on: date.optional() },
     },
-    safe((a: { bill_id: number; due_date: string; amount_eur?: number; paid_on?: string }) => {
-      markBillPaid(a.bill_id, a.due_date, { amountCents: a.amount_eur ? toCents(a.amount_eur) : null, paidOn: a.paid_on ?? null });
+    safe(async (a: { bill_id: number; due_date: string; amount_eur?: number; paid_on?: string }) => {
+      await markBillPaid(a.bill_id, a.due_date, { amountCents: a.amount_eur ? toCents(a.amount_eur) : null, paidOn: a.paid_on ?? null });
       return { ok: true };
     }),
   );
@@ -201,12 +210,12 @@ if (!readOnly) {
         note: z.string().optional(),
       },
     },
-    safe((a: { asset_id: number; quantity: number; unit_price_eur: number; fee_eur?: number; account_id?: number; date?: string; note?: string }) => {
-      const known = listAssets().some((x) => x.id === a.asset_id);
+    safe(async (a: { asset_id: number; quantity: number; unit_price_eur: number; fee_eur?: number; account_id?: number; date?: string; note?: string }) => {
+      const known = (await listAssets()).some((x) => x.id === a.asset_id);
       if (!known) {
         throw new Error("Unknown asset_id");
       }
-      const id = addPurchase({ assetId: a.asset_id, quantity: a.quantity, unitPriceEur: a.unit_price_eur, feeCents: toCents(a.fee_eur ?? 0), accountId: a.account_id ?? null, date: a.date ?? today(), note: a.note ?? null });
+      const id = await addPurchase({ assetId: a.asset_id, quantity: a.quantity, unitPriceEur: a.unit_price_eur, feeCents: toCents(a.fee_eur ?? 0), accountId: a.account_id ?? null, date: a.date ?? today(), note: a.note ?? null });
       return { ok: true, purchase_id: id };
     }),
   );
@@ -218,9 +227,9 @@ if (!readOnly) {
       description: `Record a property cost or rent received. kind: ${PROPERTY_KINDS.map((k) => k.value).join(", ")}.`,
       inputSchema: { property_id: z.number().int(), kind: z.string(), amount_eur: z.number().positive(), date: date.optional(), account_id: z.number().int().optional(), note: z.string().optional() },
     },
-    safe((a: { property_id: number; kind: string; amount_eur: number; date?: string; account_id?: number; note?: string }) => ({
+    safe(async (a: { property_id: number; kind: string; amount_eur: number; date?: string; account_id?: number; note?: string }) => ({
       ok: true,
-      cost_id: addCost({ owner: "property", ownerId: a.property_id, kind: a.kind, amountCents: toCents(a.amount_eur), date: a.date ?? today(), accountId: a.account_id ?? null, note: a.note ?? null, mileage: null }),
+      cost_id: await addCost({ owner: "property", ownerId: a.property_id, kind: a.kind, amountCents: toCents(a.amount_eur), date: a.date ?? today(), accountId: a.account_id ?? null, note: a.note ?? null, mileage: null }),
     })),
   );
 
@@ -234,9 +243,9 @@ if (!readOnly) {
     note: z.string().optional(),
   };
   type ReminderArgs = { kind: string; due_date: string; title?: string; every_months?: number; remind_days_before?: number; expected_cost_eur?: number; note?: string };
-  const addReminder = (owner: "vehicle" | "property", ownerId: number, a: ReminderArgs) => ({
+  const addReminder = async (owner: "vehicle" | "property", ownerId: number, a: ReminderArgs) => ({
     ok: true,
-    reminder_id: saveReminder(null, owner, ownerId, {
+    reminder_id: await saveReminder(null, owner, ownerId, {
       kind: a.kind,
       title: a.title ?? null,
       dueDate: a.due_date,
@@ -274,9 +283,9 @@ if (!readOnly) {
       description: `Record a car cost. kind: ${CAR_KINDS.map((k) => k.value).join(", ")}.`,
       inputSchema: { vehicle_id: z.number().int(), kind: z.string(), amount_eur: z.number().positive(), date: date.optional(), account_id: z.number().int().optional(), mileage_km: z.number().int().optional(), note: z.string().optional() },
     },
-    safe((a: { vehicle_id: number; kind: string; amount_eur: number; date?: string; account_id?: number; mileage_km?: number; note?: string }) => ({
+    safe(async (a: { vehicle_id: number; kind: string; amount_eur: number; date?: string; account_id?: number; mileage_km?: number; note?: string }) => ({
       ok: true,
-      cost_id: addCost({ owner: "vehicle", ownerId: a.vehicle_id, kind: a.kind, amountCents: toCents(a.amount_eur), date: a.date ?? today(), accountId: a.account_id ?? null, note: a.note ?? null, mileage: a.mileage_km ?? null }),
+      cost_id: await addCost({ owner: "vehicle", ownerId: a.vehicle_id, kind: a.kind, amountCents: toCents(a.amount_eur), date: a.date ?? today(), accountId: a.account_id ?? null, note: a.note ?? null, mileage: a.mileage_km ?? null }),
     })),
   );
 }

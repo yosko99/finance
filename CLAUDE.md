@@ -4,7 +4,7 @@ Context for AI coding agents (and humans) working on this codebase. `AGENTS.md` 
 
 ## What it is
 
-A **personal finance app for one person**, run on their own computer. Everything is **entered by hand**: no bank connections, no imports, no login. Amounts are in **EUR**, UI in English. A simplified sibling of KontoMate (`/Users/pc/Herd/kontomate`), whose Property, Car and Budget pages and "quiet confidence" design it borrows.
+A **personal finance app for one person**, hosted on Vercel (so it works on their phone) or run locally. Everything is **entered by hand**: no bank connections, no imports. One owner, signed in with **passkeys**. Amounts are in **EUR**, UI in English. A simplified sibling of KontoMate (`/Users/pc/Herd/kontomate`), whose Property, Car and Budget pages and "quiet confidence" design it borrows.
 
 Tabs: Dashboard · Accounts · Income & bills · Subscriptions · Budget · Portfolio · Property · Car · Settings.
 
@@ -29,34 +29,39 @@ Every account balance = `accounts.opening_balance_cents` + the sum of its `trans
 ## Architecture
 
 ```
-next dev / next start (one long-running Node process — never deploy serverless: cron needs it)
- ├─ src/instrumentation.ts → src/server/jobs.ts   croner: recurring hourly + 00:01, ETF prices 23:30 Mon–Fri,
- │                                                 crypto 23:50 daily; on start: post due recurring + catch up stale prices
- ├─ src/app/**/page.tsx      server components, read src/server/* directly (layout sets dynamic = "force-dynamic")
- ├─ src/app/actions.ts       "use server" actions: parse FormData → call src/server/* → revalidatePath("/", "layout")
- ├─ src/server/*             all business logic, plain synchronous functions over better-sqlite3
- ├─ src/db/                  connection (WAL, foreign keys) + append-only migrations
- └─ mcp/server.ts            stdio MCP server, imports the same src/server/* functions, opens the same SQLite file
+Vercel (serverless functions, region fra1) or next dev locally
+ ├─ src/proxy.ts             redirects to /login without a valid session cookie; 401 for other methods
+ ├─ vercel.json crons → src/app/api/cron/[job]/route.ts → runJob() in src/server/jobs.ts (Bearer CRON_SECRET)
+ ├─ src/app/**/page.tsx      server components, call `await prepareRequest()` first, then read src/server/*
+ ├─ src/app/actions.ts       "use server" actions: run() refreshes settings, requires a session, calls src/server/*
+ ├─ src/app/auth-actions.ts  passkey sign-in/registration (src/server/auth/*)
+ ├─ src/server/*             all business logic, async functions over the libSQL client
+ ├─ src/db/                  libSQL client (Turso or a local file) + append-only migrations
+ └─ mcp/server.ts            stdio MCP server (runs locally, loads .env.local), imports the same src/server/* functions
 ```
 
-- **`src/server/`**: `accounts`, `categories`, `transactions`, `recurring` (income/bills/subscriptions), `budget`, `costs` (property + car), `reminders` (date reminders for cars and properties), `portfolio`, `prices` (Marketstack, CoinGecko, Frankfurter FX), `dashboard`, `jobs`, `errors`.
+- **`src/server/`**: `accounts`, `categories`, `transactions`, `recurring` (income/bills/subscriptions), `budget`, `costs` (property + car), `reminders` (date reminders for cars and properties), `portfolio`, `prices` (Marketstack, CoinGecko, Frankfurter FX), `dashboard`, `jobs` (cron jobs), `request` (`prepareRequest`), `auth/` (session cookie, passkeys), `errors`.
 - **Errors:** throw `UserError("Sentence for the user.")`; actions turn it into `{ error }` and the UI shows it. Any other error is logged and shown as a generic message (`errorMessage`).
 - **Actions** return `ActionResult` (`{ ok: true, message? } | { error }`) and are wrapped in `run()`. Bind ids with `.bind(null, id)`; never read ids from untrusted fields when a bound arg works.
 - **New feature recipe:** functions in `src/server/<area>.ts` → actions in `src/app/actions.ts` → page/components → MCP tool in `mcp/server.ts` if the AI should see or add it.
 
 ## Database
 
-- SQLite file `data/finance.db` (override `FINANCE_DB`; the MCP server sets `FINANCE_ROOT` from its own location). `data/` is gitignored.
-- **Demo data:** a separate file, `data/demo.db` (override `FINANCE_DEMO_DB`), built by `seed()` in `src/server/demo.ts` (`resetDemoData`, `ensureDemoData`) with every date relative to today. Settings → Demo data switches the app to it (`demo_mode` in the real DB's settings); `db()` then returns the demo connection, and a banner shows on every page. `withRealDb(fn)` / `withDemoDb(fn)` (AsyncLocalStorage) pin a call to one file: scheduled jobs always use the real one. A DB with the `demo` setting never fetches prices (`isDemoData()`). The MCP server sets `FINANCE_MCP=1`, which ignores demo mode. When a feature adds tables or pages, extend the seed so the demo shows it.
-- **Testing:** use the demo data, never the owner's. `npm run demo:reset` rebuilds `data/demo.db` (safe to query with `sqlite3`); `npm run dev:demo` serves only that file on port 3101 (`FINANCE_JOBS=0`: no price jobs, own `.next-demo` build folder), also in `.claude/launch.json` as `finance-demo`.
-- **Migrations:** `src/db/migrations.ts` is an array of SQL strings applied in order by `PRAGMA user_version`. **Append a new string; never edit or reorder an existing one.**
-- Tables: `accounts`, `categories` (seeded; `key` marks built-ins used by code: `salary`, `other_income`, `home`, `utilities`, `car`, `subscriptions`…; built-ins can be renamed, not removed), `transactions`, `recurring`, `recurring_postings`, `properties`, `vehicles`, `costs`, `assets`, `purchases`, `price_history`, `portfolio_snapshots`, `settings` (key/value: job logs, Marketstack usage per month, FX cache).
+- **libSQL** via `@libsql/client`: `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` (Turso, hosted), else the local file `data/finance.db`; `FINANCE_DB` forces a file and wins over Turso (the MCP server sets `FINANCE_ROOT` from its own location). `data/` is gitignored.
+- **Everything is async.** `db().prepare(sql).get/all/run(...)` return Promises (rows are plain objects; `run` gives `{ lastInsertRowid, changes }`); `await db().transaction(async () => …)()` is an interactive write transaction, and `db()` calls inside it join it (AsyncLocalStorage). Await every server function; never call them inside `.map/.forEach` without `Promise.all`.
+- **No foreign-key enforcement:** pragmas don't persist over Turso's HTTP connections, so `ON DELETE CASCADE/SET NULL` never run. Every delete removes or detaches its child rows explicitly (see `deleteTransaction`, `deleteRecurring`, `deleteAsset`, `deleteAccount`).
+- **No custom SQL functions:** translated built-in category names come from `catNameSql("c.key", "c.name")`, a CASE expression built in JS, interpolated into the query.
+- **Settings cache:** `language()` and `demoModeOn()` are sync reads of a cache that `refreshSettings()` fills from the real DB (10 s TTL, forced after a change). `prepareRequest()` (React `cache`) refreshes it and posts due recurring entries once per day per instance; the root layout, `generateMetadata` and every page call it first.
+- **Demo data:** a separate database: `TURSO_DEMO_DATABASE_URL`, else `/tmp/finance-demo.db` on Vercel (rebuilt on demand per instance), else `data/demo.db` (override `FINANCE_DEMO_DB`), built by `seed()` in `src/server/demo.ts` (`resetDemoData`, `ensureDemoData`) with every date relative to today. Settings → Demo data switches the app to it (`demo_mode` in the real DB's settings); `db()` then returns the demo connection, and a banner shows on every page. `withRealDb(fn)` / `withDemoDb(fn)` (AsyncLocalStorage) pin a call to one file: scheduled jobs always use the real one. A DB with the `demo` setting never fetches prices (`isDemoData()`). The MCP server sets `FINANCE_MCP=1`, which ignores demo mode. When a feature adds tables or pages, extend the seed so the demo shows it.
+- **Testing:** use the demo data, never the owner's. `npm run demo:reset` rebuilds `data/demo.db` (safe to query with `sqlite3`); `npm run dev:demo` serves only that file on port 3101 (`AUTH_DISABLED=1`, own `.next-demo` build folder), also in `.claude/launch.json` as `finance-demo`.
+- **Migrations:** `src/db/migrations.ts` is an array of SQL strings applied in order; the applied count lives in the `schema_version` table (seeded once from the legacy `PRAGMA user_version`, which is read-only on Turso). **Append a new string; never edit or reorder an existing one.**
+- Tables: `accounts`, `categories` (seeded; `key` marks built-ins used by code: `salary`, `other_income`, `home`, `utilities`, `car`, `subscriptions`…; built-ins can be renamed, not removed), `transactions`, `recurring`, `recurring_postings`, `properties`, `vehicles`, `costs`, `assets`, `purchases`, `price_history`, `portfolio_snapshots`, `settings` (key/value: job logs, Marketstack usage per month, FX cache), `passkeys`, `schema_version`.
 - No ORM: `db().prepare(sql).get/all/run`, cast rows to a local type. Wrap multi-row writes in `db().transaction(() => …)()`.
 
 ## Recurring
 
 - `recurring.kind`: `income` | `bill` | `subscription`; `frequency`: `once` (bills only) | `weekly` | `monthly` | `quarterly` | `yearly`. `start_date` is the anchor; monthly on the 31st clamps to month end (`occurrences()` in `src/lib/dates.ts`).
-- `recurring_postings` is unique per `(recurring_id, due_date)`, status `posted` (auto) | `paid` | `skipped`. This makes `postDueRecurring` idempotent: safe to run from cron, on start, after every create/update and before every MCP call.
+- `recurring_postings` is unique per `(recurring_id, due_date)`, status `posted` (auto) | `paid` | `skipped`. This makes `postDueRecurring` idempotent: safe to run from cron, on page loads, after every create/update and before every MCP call.
 - Creating an item with a past start date posts the past occurrences immediately (the form says so). Resuming a paused item marks missed dates `skipped`.
 - A posting keeps its own `amount_cents`, so editing the amount never rewrites history.
 
@@ -72,8 +77,15 @@ next dev / next start (one long-running Node process — never deploy serverless
 - `assets.price_source`: `marketstack` (ETFs/stocks, `symbol` + optional `exchange` MIC like `XETR`), `coingecko` (`coingecko_id`; gold/silver are `pax-gold` / `kinesis-silver`, 1 unit = 1 troy oz), `manual`.
 - Holdings are computed from `purchases` (quantity sum, cost = sum of `total_cents` incl. fees). No sells yet.
 - `applyPrice()` stores `price_eur` and moves the old price to `prev_price_eur` only when the date changes, so "last day" = change since the previous day's close. It also writes `price_history`; price jobs then write a `portfolio_snapshots` row (the value chart).
-- **Marketstack quota is tiny (100 requests/month on the free plan).** One request per exchange per run, counted in `settings` and capped by `MARKETSTACK_MONTHLY_LIMIT` (default 90). Never add a Marketstack call to page loads, retries or loops. The startup catch-up runs at most once a day. v2 tickers for non-US listings carry a suffix (verified 2026-12-18: `ISDU.L` on XLON; `/v2/eod/latest?symbols=ISDU.L` returns `symbol: "ISDU.L"`, `exchange: "XLON"`, `price_currency: "USD"`). A bare `ISDU` is rejected with "At least one valid symbol must be provided". Other exchanges' suffixes are unverified: look them up with `/v2/tickerslist?search=` before relying on them.
+- **Marketstack quota is tiny (100 requests/month on the free plan).** One request per exchange per run, counted in `settings` and capped by `MARKETSTACK_MONTHLY_LIMIT` (default 90). Never add a Marketstack call to page loads, retries or loops. The catch-up (in the morning `recurring` cron) runs at most once a day. v2 tickers for non-US listings carry a suffix (verified 2026-12-18: `ISDU.L` on XLON; `/v2/eod/latest?symbols=ISDU.L` returns `symbol: "ISDU.L"`, `exchange: "XLON"`, `price_currency: "USD"`). A bare `ISDU` is rejected with "At least one valid symbol must be provided". Other exchanges' suffixes are unverified: look them up with `/v2/tickerslist?search=` before relying on them.
 - Non-EUR prices are converted with Frankfurter (cached per day); GBX is pence.
+
+## Hosting, cron and sign-in
+
+- **Vercel Hobby cron runs each job once a day, somewhere within the scheduled hour, in UTC** (`vercel.json`): `recurring` 03:00, `prices-stocks` 19:00 Mon–Fri, `prices-crypto` 20:00. Pick hours that stay inside the owner's same local day in summer and winter. Cron routes check `Authorization: Bearer $CRON_SECRET` and are excluded from the proxy.
+- **Time zone:** Vercel runs on UTC and `TZ` is reserved, so `today()` uses `APP_TIMEZONE` on the server (local time when unset, and always in the browser).
+- **Sign-in:** WebAuthn passkeys (`@simplewebauthn/server` + `/browser`), stored in `passkeys` in the real DB. The first one needs `AUTH_SETUP_CODE`; more are added from Settings while signed in; the last one can't be removed. Session = HMAC-signed cookie (`AUTH_SECRET`, 90 days), checked in `src/proxy.ts` **and** in `run()`/every exported action (server actions can be POSTed to any path, `/login` included). `AUTH_DISABLED=1` skips sign-in locally and is ignored on Vercel. rpID/origin come from the request host or `AUTH_HOST`.
+- New actions go through `run()`; anything outside it must `await requireSession()` itself.
 
 ## MCP
 
@@ -118,18 +130,18 @@ next dev / next start (one long-running Node process — never deploy serverless
 ## Rules
 
 - **Manual entry only:** no bank connections or statement imports unless the owner asks.
-- **Nothing leaves the computer** except price requests (Marketstack, CoinGecko, Frankfurter) and the CoinGecko coin search the user triggers. No analytics.
+- **No third parties** beyond the owner's own Vercel + Turso and the price requests (Marketstack, CoinGecko, Frankfurter) and the CoinGecko coin search the user triggers. No analytics.
 - **Not investment advice**, anywhere: UI, MCP, docs.
 - **Never commit secrets or real financial data:** `.env.local`, `data/`, keys, statements.
 
 ## Commands
 
 ```bash
-npm run dev        # http://localhost:3100, cron jobs start with it
+npm run dev        # http://localhost:3100 (no cron locally; set AUTH_DISABLED=1 or AUTH_SECRET in .env.local)
 npm run build && npm start
 npm run mcp        # MCP server on stdio (from the project root)
 npm run demo:reset # rebuild data/demo.db from the seed
-npm run dev:demo   # http://localhost:3101 on demo data only, no price jobs
+npm run dev:demo   # http://localhost:3101 on demo data only, sign-in off
 npm run i18n:check # strings missing from the Bulgarian dictionary
 npm run typecheck  # tsc --noEmit
 ```

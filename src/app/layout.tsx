@@ -17,21 +17,30 @@ import { LanguageProvider } from "@/components/client/language";
 import { Nav } from "@/components/client/nav";
 import { Toaster } from "@/components/client/toast";
 import { DemoBanner } from "@/components/demo-banner";
-import { language } from "@/db";
+import { language, refreshSettings } from "@/db";
 import { t } from "@/i18n";
 import { HIDE_MONEY_SCRIPT } from "@/lib/hide-money";
+import { isSignedIn } from "@/server/auth/passkeys";
+import { prepareRequest } from "@/server/request";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
+  await refreshSettings();
   return {
     title: t("Finance"),
     description: t("Personal finance, entered by hand."),
   };
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const signedIn = await isSignedIn();
+  if (signedIn) {
+    await prepareRequest();
+  } else {
+    await refreshSettings();
+  }
   const lang = language();
   return (
     <html lang={lang} suppressHydrationWarning>
@@ -40,13 +49,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {HIDE_MONEY_SCRIPT}
         </Script>
         <LanguageProvider key={lang} lang={lang}>
-          <div className="flex min-h-dvh flex-col lg:flex-row">
-            <Nav />
-            <main className="min-w-0 flex-1">
-              <DemoBanner />
-              {children}
-            </main>
-          </div>
+          {signedIn ? (
+            <div className="flex min-h-dvh flex-col lg:flex-row">
+              <Nav />
+              <main className="min-w-0 flex-1">
+                <DemoBanner />
+                {children}
+              </main>
+            </div>
+          ) : (
+            <main>{children}</main>
+          )}
           <Toaster />
         </LanguageProvider>
       </body>

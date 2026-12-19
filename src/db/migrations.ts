@@ -183,4 +183,15 @@ export const migrations: string[] = [
   CREATE INDEX reminders_vehicle ON reminders(vehicle_id, due_date);
   CREATE INDEX reminders_property ON reminders(property_id, due_date);
   `,
+  `
+  CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    public_key TEXT NOT NULL,
+    counter INTEGER NOT NULL DEFAULT 0,
+    transports TEXT,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used TEXT
+  );
+  `,
 ];

@@ -7,6 +7,7 @@ import Link from "next/link";
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { addTransactionAction, archiveCategoryAction, saveCategoryAction } from "@/app/actions";
 import { Bars, SpendingCalendar } from "@/components/client/charts";
 import { ActionButton, FormDialog } from "@/components/client/forms";
@@ -37,11 +38,12 @@ function ShareBar({ cents, total, color, label }: { cents: number; total: number
 }
 
 export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  await prepareRequest();
   const params = await searchParams;
   const month = isMonth(params.month) ? params.month : currentMonth();
-  const data = budgetMonth(month);
-  const accounts = listAccounts();
-  const categories = listCategories();
+  const data = await budgetMonth(month);
+  const accounts = await listAccounts();
+  const categories = await listCategories();
   const tot = data.totals;
   const saved = tot.income_cents - tot.spent_cents;
   const isCurrent = month === currentMonth();

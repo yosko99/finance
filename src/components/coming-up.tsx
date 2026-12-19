@@ -17,7 +17,7 @@ import { addDays, formatDate, today } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { overview } from "@/server/dashboard";
 
-type Overview = ReturnType<typeof overview>;
+type Overview = Awaited<ReturnType<typeof overview>>;
 
 type Item = {
   key: string;

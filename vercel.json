@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "crons": [
+    { "path": "/api/cron/recurring", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/prices-stocks", "schedule": "0 19 * * 1-5" },
+    { "path": "/api/cron/prices-crypto", "schedule": "0 20 * * *" }
+  ]
+}

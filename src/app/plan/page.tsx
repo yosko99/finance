@@ -7,6 +7,7 @@ import Link from "next/link";
 /**
  * Internal dependencies
  */
+import { prepareRequest } from "@/server/request";
 import { markBillPaidAction, skipBillAction, undoBillAction } from "@/app/actions";
 import { ActionButton, FormDialog } from "@/components/client/forms";
 import { AccountSelect, AmountInput } from "@/components/fields";
@@ -54,15 +55,16 @@ const STATUS: Record<BillStatus, { readonly label: string; tone: "danger" | "war
   },
 };
 
-export default function PlanPage() {
-  const accounts = listAccounts();
-  const categories = listCategories();
-  const income = listRecurring("income");
-  const bills = listRecurring("bill");
-  const plan = planSummary();
+export default async function PlanPage() {
+  await prepareRequest();
+  const accounts = await listAccounts();
+  const categories = await listCategories();
+  const income = await listRecurring("income");
+  const bills = await listRecurring("bill");
+  const plan = await planSummary();
   const month = currentMonth();
   const now = today();
-  const occurrences = billOccurrences({ from: addDays(now, -365), to: addDays(now, 31) }).filter(
+  const occurrences = (await billOccurrences({ from: addDays(now, -365), to: addDays(now, 31) })).filter(
     (o) => o.status === "overdue" || o.status === "due" || o.status === "upcoming" || o.due_date.startsWith(month),
   );
   const open = occurrences.filter((o) => o.status !== "paid" && o.status !== "skipped");
