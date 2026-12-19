@@ -48,7 +48,6 @@ function fileUrl(file: string): string {
 export function dbUrl(which: Which): string {
   if (which === "real") {
     if (process.env.FINANCE_DB) {
-      console.log('her')
       return fileUrl(process.env.FINANCE_DB);
     }
     if (process.env.TURSO_DATABASE_URL) {
