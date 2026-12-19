@@ -167,6 +167,8 @@ const property: Record<string, string> = {
   "Showing demo data. Your own data is untouched.": "Показват се демо данни. Вашите данни не са променени.",
   "Back to your own data.": "Обратно към вашите данни.",
   "Demo data rebuilt.": "Демо данните са създадени наново.",
+  "Pick a property.": "Изберете имот.",
+  "Pick a car.": "Изберете кола.",
 };
 
 export default property;

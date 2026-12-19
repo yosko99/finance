@@ -128,6 +128,27 @@ function CostFields({ owner, accounts, lastMileage, cost }: { owner: Owner; acco
   );
 }
 
+export function QuickCostFields({ owner, items, accounts }: { owner: Owner; items: (Property | Vehicle)[]; accounts: Account[] }) {
+  return (
+    <>
+      {items.length > 1 ? (
+        <Field label={owner === "property" ? t("Property") : t("Car")}>
+          <NativeSelect name="owner_id" defaultValue={String(items[0].id)}>
+            {items.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      ) : (
+        <input type="hidden" name="owner_id" value={items[0].id} />
+      )}
+      <CostFields owner={owner} accounts={accounts} lastMileage={null} />
+    </>
+  );
+}
+
 export async function CostTracker({ owner, selectedId }: { owner: Owner; selectedId?: string }) {
   const isProperty = owner === "property";
   const items: (Property | Vehicle)[] = isProperty ? await listProperties() : await listVehicles();

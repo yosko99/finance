@@ -247,6 +247,13 @@ export async function addCostAction(owner: Owner, ownerId: number, fd: FormData)
   });
 }
 
+export async function addCostForAction(owner: Owner, fd: FormData) {
+  return run(async () => {
+    const ownerId = requireId(fd, "owner_id", owner === "property" ? t("Pick a property.") : t("Pick a car."));
+    await addCost({ owner, ownerId, ...costInput(fd) });
+  });
+}
+
 export async function updateCostAction(id: number, fd: FormData) {
   return run(() => updateCost(id, costInput(fd)));
 }

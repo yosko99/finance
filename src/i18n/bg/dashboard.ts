@@ -130,6 +130,7 @@ const dashboard: Record<string, string> = {
   "Data": "Данни",
   "Your data is stored in:": "Данните ви се пазят в:",
   "Demo data lives in {path} and can be rebuilt any time.": "Демо данните са в {path} и могат да се изградят наново по всяко време.",
+  "Add": "Добавете",
 };
 
 export default dashboard;

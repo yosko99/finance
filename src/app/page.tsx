@@ -8,12 +8,16 @@ import Link from "next/link";
  * Internal dependencies
  */
 import { prepareRequest } from "@/server/request";
-import { setNetWorthTargetAction } from "@/app/actions";
+import { addCostForAction, addPurchaseAction, addTransactionAction, setNetWorthTargetAction } from "@/app/actions";
 import { LineChart } from "@/components/charts";
 import { CashFlowSankey, Donut, NetWorthChart } from "@/components/client/dashboard-charts";
 import { FormDialog } from "@/components/client/forms";
 import { HideMoneyToggle } from "@/components/client/hide-money";
+import { PurchaseFields } from "@/components/client/purchase-fields";
+import { QuickAdd, type QuickAddItem } from "@/components/client/quick-add";
+import { TransactionFields } from "@/components/client/transaction-fields";
 import { ComingUp } from "@/components/coming-up";
+import { QuickCostFields } from "@/components/cost-tracker";
 import { AmountInput } from "@/components/fields";
 import { Change, EmptyState, Field, Money, Page, Panel, ProgressBar, Stat } from "@/components/kit";
 import { TransactionList } from "@/components/transactions";
@@ -21,7 +25,11 @@ import { Button } from "@/components/ui/button";
 import { t, tp } from "@/i18n";
 import { formatDate, formatMonth } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { listAccounts } from "@/server/accounts";
+import { listCategories } from "@/server/categories";
+import { listProperties, listVehicles } from "@/server/costs";
 import { CASH_FLOW_DAYS, cashFlow, overview } from "@/server/dashboard";
+import { listAssets } from "@/server/portfolio";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ flow?: string }> }) {
   await prepareRequest();
@@ -31,8 +39,54 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const flow = await cashFlow(days);
   const saved = d.month.income_cents - d.month.spent_cents;
   const target = d.target;
+  const [accounts, categories, assets, properties, vehicles] = await Promise.all([listAccounts(), listCategories(), listAssets(), listProperties(), listVehicles()]);
+  const quick: QuickAddItem[] = [];
+  if (accounts.length) {
+    quick.push({
+      key: "spending",
+      label: t("Add spending"),
+      title: t("Add spending"),
+      description: t("Groceries, a dinner, a gift… taken from the account straight away."),
+      done: t("Spending added"),
+      action: addTransactionAction,
+      fields: <TransactionFields accounts={accounts} categories={categories} kinds={["out"]} />,
+    });
+  }
+  if (assets.length) {
+    quick.push({
+      key: "purchase",
+      label: t("Add purchase"),
+      title: t("Add purchase"),
+      description: t("Adds to the asset and takes the money from the account."),
+      done: t("Purchase added"),
+      action: addPurchaseAction,
+      fields: <PurchaseFields assets={assets} accounts={accounts} />,
+    });
+  }
+  if (properties.length) {
+    quick.push({
+      key: "property",
+      label: t("Add cost or rent"),
+      title: properties.length === 1 ? t("Add cost · {name}", { name: properties[0].name }) : t("Add cost or rent"),
+      description: t("Taken from the account you pick (rent received is added to it)."),
+      done: t("Cost added"),
+      action: addCostForAction.bind(null, "property"),
+      fields: <QuickCostFields owner="property" items={properties} accounts={accounts} />,
+    });
+  }
+  if (vehicles.length) {
+    quick.push({
+      key: "car",
+      label: t("Add cost"),
+      title: vehicles.length === 1 ? t("Add cost · {name}", { name: vehicles[0].name }) : t("Add cost"),
+      description: t("Taken from the account you pick (rent received is added to it)."),
+      done: t("Cost added"),
+      action: addCostForAction.bind(null, "vehicle"),
+      fields: <QuickCostFields owner="vehicle" items={vehicles} accounts={accounts} />,
+    });
+  }
   return (
-    <Page title={t("Dashboard")} subtitle={formatMonth(d.month.month)}>
+    <Page title={t("Dashboard")} subtitle={formatMonth(d.month.month)} actions={quick.length ? <QuickAdd items={quick} /> : undefined}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_20rem]">
         <section className="@container card-hero rounded-lg border border-border bg-card p-4 sm:p-6" aria-labelledby="nw-title">
           <div className="flex flex-col gap-4 @xl:flex-row @xl:items-start @xl:justify-between">

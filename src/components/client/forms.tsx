@@ -16,8 +16,8 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { toast } from "./toast";
 
-export function FormDialog({ trigger, title, description, action, submitLabel, children, className, done }: {
-  trigger: ReactNode;
+export function FormDialog({ trigger, title, description, action, submitLabel, children, className, done, open: openProp, onOpenChange }: {
+  trigger?: ReactNode;
   title: string;
   description?: string;
   action: (fd: FormData) => Promise<ActionResult>;
@@ -25,8 +25,15 @@ export function FormDialog({ trigger, title, description, action, submitLabel, c
   children: ReactNode;
   className?: string;
   done?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    onOpenChange?.(v);
+  };
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   return (
@@ -37,7 +44,7 @@ export function FormDialog({ trigger, title, description, action, submitLabel, c
         setError(null);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent className={className}>
         <DialogHeader title={title} description={description} />
         <form
