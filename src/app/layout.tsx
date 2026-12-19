@@ -6,7 +6,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
 
@@ -27,12 +27,20 @@ import "./globals.css";
 
 export const dynamic = "force-dynamic";
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1115" },
+  ],
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   await refreshSettings();
   return {
     title: t("Finance"),
     description: t("Personal finance, entered by hand."),
     robots: { index: false, follow: false, nocache: true },
+    appleWebApp: { capable: true, title: t("Finance"), statusBarStyle: "default" },
   };
 }
 
