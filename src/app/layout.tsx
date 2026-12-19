@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { LanguageProvider } from "@/components/client/language";
 import { Nav } from "@/components/client/nav";
 import { Toaster } from "@/components/client/toast";
+import { TopLoader } from "@/components/client/top-loader";
 import { DemoBanner } from "@/components/demo-banner";
 import { language, refreshSettings } from "@/db";
 import { t } from "@/i18n";
@@ -49,6 +50,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Script id="hide-money" strategy="beforeInteractive">
           {HIDE_MONEY_SCRIPT}
         </Script>
+        <TopLoader />
         <LanguageProvider key={lang} lang={lang}>
           {signedIn ? (
             <div className="flex min-h-dvh flex-col lg:flex-row">
