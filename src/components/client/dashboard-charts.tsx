@@ -231,6 +231,29 @@ function band(x0: number, y0: number, x1: number, y1: number, h: number): string
   return `M${x0},${y0} C${xm},${y0} ${xm},${y1} ${x1},${y1} L${x1},${y1 + h} C${xm},${y1 + h} ${xm},${y0 + h} ${x0},${y0 + h} Z`;
 }
 
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+function textWidth(text: string, mono = false): number {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  if (!measureCtx) {
+    return text.length * 7;
+  }
+  const family = getComputedStyle(document.documentElement).getPropertyValue(mono ? "--font-mono" : "--font-sans");
+  measureCtx.font = `500 ${mono ? 11 : 12}px ${family}`;
+  return measureCtx.measureText(text).width;
+}
+
+function fitText(text: string, max: number): string {
+  if (textWidth(text) <= max) {
+    return text;
+  }
+  let end = text.length - 1;
+  while (end > 1 && textWidth(`${text.slice(0, end)}…`) > max) {
+    end--;
+  }
+  return `${text.slice(0, end)}…`;
+}
+
 function Label({ x, y, label, cents, anchor = "start", bold, hidden }: { x: number; y: number; label: string; cents: number; anchor?: "start" | "end"; bold?: boolean; hidden: boolean }) {
   return (
     <text x={x} y={y} textAnchor={anchor} className="fill-foreground text-[12px]">
@@ -315,14 +338,14 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
     );
   }
   if (width > 0 && total > 0 && !wide) {
-    const labelW = Math.min(170, Math.round(width * 0.48));
+    const textW = Math.max(...right.map((n) => Math.max(textWidth(n.label), textWidth(formatCents(n.cents), true))));
+    const labelW = Math.min(Math.round(width * 0.42), Math.ceil(textW) + 10);
     const xR = width - labelW - NODE_W;
     const height = Math.max(260, right.length * (LABEL_GAP + 4));
     const k = (height - 8 - GAP * Math.max(0, right.length - 1)) / total;
     const R = place(right, k, height);
     const rYs = labelYs(R, height);
     const inTop = (height - total * k) / 2;
-    const maxChars = Math.max(8, Math.floor((labelW - 8) / 7.2));
     let segY = inTop;
     let outY = inTop;
     chart = (
@@ -347,7 +370,7 @@ export function CashFlowSankey({ data }: { data: CashFlow }) {
           <rect key={n.key} x={xR} y={n.y} width={NODE_W} height={n.h} rx={2} fill={n.fill} />
         ))}
         {R.map((n, i) => (
-          <Label key={`mt-${n.key}`} x={xR + NODE_W + 6} y={rYs[i]} label={n.label.length > maxChars ? `${n.label.slice(0, maxChars - 1)}…` : n.label} cents={n.cents} hidden={hidden} />
+          <Label key={`mt-${n.key}`} x={xR + NODE_W + 6} y={rYs[i]} label={fitText(n.label, labelW - 8)} cents={n.cents} hidden={hidden} />
         ))}
       </svg>
     );
