@@ -31,6 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t("Finance"),
     description: t("Personal finance, entered by hand."),
+    robots: { index: false, follow: false, nocache: true },
   };
 }
 
