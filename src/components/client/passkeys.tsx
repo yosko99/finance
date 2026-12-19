@@ -91,7 +91,6 @@ export function PasskeyLogin({ setup, next }: { setup: boolean; next: string }) 
         <div className="grid gap-1.5">
           <Label htmlFor="setup_code">{t("Setup code")}</Label>
           <Input id="setup_code" name="setup_code" type="password" autoComplete="off" required />
-          <p className="text-xs text-muted-foreground">{t("The AUTH_SETUP_CODE value from the environment variables. Only needed once.")}</p>
         </div>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <Button type="submit" disabled={pending}>

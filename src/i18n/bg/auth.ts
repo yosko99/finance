@@ -17,7 +17,6 @@ const auth: Record<string, string> = {
   "Your browser couldn't use a passkey here.": "Браузърът не можа да използва ключ за достъп тук.",
   "This browser doesn't support passkeys.": "Този браузър не поддържа ключове за достъп.",
   "Setup code": "Код за настройка",
-  "The AUTH_SETUP_CODE value from the environment variables. Only needed once.": "Стойността на AUTH_SETUP_CODE от променливите на средата. Нужна е само веднъж.",
   "Create passkey": "Създай ключ за достъп",
   "Sign in with passkey": "Вход с ключ за достъп",
   "Add a passkey on this device": "Добави ключ за достъп на това устройство",
