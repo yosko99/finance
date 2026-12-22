@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { Pencil, Plus, Scale, Trash2, Wallet } from "lucide-react";
+import { ArrowLeftRight, Pencil, Plus, Scale, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
 
 /**
@@ -95,7 +95,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                 </Button>
               }
             >
-              <TransactionFields accounts={accounts} categories={categories} defaultAccountId={selected?.id} />
+              <TransactionFields accounts={accounts} categories={categories} defaultAccountId={selected?.id} kinds={accounts.length > 1 ? ["out", "in", "transfer"] : ["out", "in"]} />
             </FormDialog>
           ) : null}
         </>
@@ -107,7 +107,27 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
         </Panel>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <Panel title={t("Balances")} description={<>{t("Total")} <Money cents={total} /></>}>
+          <Panel
+            title={t("Balances")}
+            description={<>{t("Total")} <Money cents={total} /></>}
+            action={
+              accounts.length > 1 ? (
+                <FormDialog
+                  title={t("Transfer money")}
+                  description={t("Moves money from one of your accounts to another. It doesn't count as spending or income.")}
+                  action={addTransactionAction}
+                  done={t("Transfer added")}
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      <ArrowLeftRight /> {t("Transfer")}
+                    </Button>
+                  }
+                >
+                  <TransactionFields accounts={accounts} categories={categories} defaultAccountId={selected?.id} defaultKind="transfer" kinds={["transfer"]} />
+                </FormDialog>
+              ) : null
+            }
+          >
             <ul className="grid gap-1">
               <li>
                 <Link href="/accounts" className={cn("flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-accent", !selected && "bg-secondary font-medium")}>

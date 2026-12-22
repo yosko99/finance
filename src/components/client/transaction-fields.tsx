@@ -25,6 +25,7 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
   kinds?: ("out" | "in" | "transfer")[];
 }) {
   const [kind, setKind] = useState(defaultKind);
+  const [fromId, setFromId] = useState(String((accounts.find((a) => a.id === defaultAccountId) ?? accounts[0])?.id ?? ""));
   const labels = { out: t("Expense"), in: t("Income"), transfer: t("Transfer") };
   const cats = categories.filter((c) => (kind === "in" ? c.kind === "income" : c.kind === "expense"));
   return (
@@ -56,7 +57,7 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={kind === "transfer" ? t("From") : kind === "in" ? t("Into account") : t("From account")}>
-          <NativeSelect name="account_id" defaultValue={String(defaultAccountId ?? accounts[0]?.id ?? "")} required>
+          <NativeSelect name="account_id" value={fromId} onChange={(e) => setFromId(e.target.value)} required>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -66,12 +67,14 @@ export function TransactionFields({ accounts, categories, defaultKind = "out", d
         </Field>
         {kind === "transfer" ? (
           <Field label={t("To")}>
-            <NativeSelect name="to_account_id" defaultValue={String(accounts[1]?.id ?? "")} required>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+            <NativeSelect name="to_account_id" required>
+              {accounts
+                .filter((a) => String(a.id) !== fromId)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </NativeSelect>
           </Field>
         ) : (
